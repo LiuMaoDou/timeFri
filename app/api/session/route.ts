@@ -4,11 +4,16 @@ import {
   SessionExistsError,
   type SessionStore,
 } from "../../../lib/session-store.ts";
+import {
+  DEFAULT_REMINDER_MINUTES,
+  parseReminderMinutes,
+} from "../../../lib/reminder.ts";
 
 type CreateSessionBody = {
   id?: unknown;
   eventName?: unknown;
   startAt?: unknown;
+  reminderMinutes?: unknown;
 };
 
 type AppendEntryBody = {
@@ -51,6 +56,9 @@ export function createSessionHandlers(
       const eventName =
         typeof body.eventName === "string" ? body.eventName.trim() : "";
       const startAt = body.startAt;
+      const reminderMinutes = parseReminderMinutes(
+        body.reminderMinutes ?? DEFAULT_REMINDER_MINUTES,
+      );
 
       if (
         !id ||
@@ -59,13 +67,19 @@ export function createSessionHandlers(
         eventName.length > 100 ||
         typeof startAt !== "number" ||
         !Number.isFinite(startAt) ||
-        startAt < 0
+        startAt < 0 ||
+        !reminderMinutes
       ) {
         return jsonResponse({ ok: false, code: "INVALID_INPUT" }, 400);
       }
 
       try {
-        const session = store.create({ id, eventName, startAt });
+        const session = store.create({
+          id,
+          eventName,
+          startAt,
+          reminderMinutes,
+        });
         return jsonResponse({ ok: true, session }, 201);
       } catch (error) {
         if (error instanceof SessionExistsError) {

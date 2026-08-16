@@ -385,6 +385,17 @@ button {
   font-weight: 700;
 }
 
+.wechat-notification-inline {
+  display: flex;
+  margin-top: 10px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
 .session-date-line {
   margin: 0 0 8px;
 }
@@ -690,6 +701,52 @@ textarea:focus-visible {
   margin: 8px 2px 0;
   color: var(--muted);
   font-size: 12px;
+}
+
+.notification-setting {
+  display: flex;
+  min-height: 74px;
+  margin-top: 18px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 14px 15px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: var(--surface-subtle);
+}
+
+.notification-setting-copy {
+  min-width: 0;
+}
+
+.notification-setting-title {
+  margin: 0 0 5px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.notification-setting-copy > p:last-child {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.notification-permission-status {
+  flex: 0 0 auto;
+  padding: 5px 9px;
+  border-radius: 999px;
+  color: var(--muted-strong);
+  background: var(--surface-muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.notification-permission-status.is-granted {
+  color: var(--running-text);
+  background: var(--running-background);
 }
 
 .field-meta {
@@ -1001,6 +1058,12 @@ textarea:focus-visible {
 
   .dialog-actions {
     grid-template-columns: 1fr;
+  }
+
+  .notification-setting {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
   }
 
   .dialog-actions .button-primary {

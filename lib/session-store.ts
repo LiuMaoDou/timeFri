@@ -9,12 +9,15 @@ export type { StoredSession } from "./session.ts";
 export type CreateSessionInput = Pick<
   ActiveSession,
   "id" | "eventName" | "startAt"
->;
+> & {
+  reminderMinutes?: number;
+};
 
 type SessionRow = {
   id: string;
   event_name: string;
   start_at: number;
+  reminder_minutes: number;
   version: number;
   updated_at: number;
 };
@@ -61,6 +64,7 @@ export function createSessionStore(databasePath: string): SessionStore {
       id TEXT NOT NULL UNIQUE,
       event_name TEXT NOT NULL,
       start_at INTEGER NOT NULL,
+      reminder_minutes INTEGER NOT NULL DEFAULT 25,
       version INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
     );
@@ -75,8 +79,18 @@ export function createSessionStore(databasePath: string): SessionStore {
     );
   `);
 
+  const activeSessionColumns = database
+    .prepare<[], { name: string }>("PRAGMA table_info(active_session)")
+    .all();
+  if (!activeSessionColumns.some((column) => column.name === "reminder_minutes")) {
+    database.exec(`
+      ALTER TABLE active_session
+      ADD COLUMN reminder_minutes INTEGER NOT NULL DEFAULT 25
+    `);
+  }
+
   const selectSession = database.prepare<[], SessionRow>(`
-    SELECT id, event_name, start_at, version, updated_at
+    SELECT id, event_name, start_at, reminder_minutes, version, updated_at
     FROM active_session
     WHERE singleton_key = 1
   `);
@@ -95,6 +109,7 @@ export function createSessionStore(databasePath: string): SessionStore {
       id: row.id,
       eventName: row.event_name,
       startAt: row.start_at,
+      reminderMinutes: row.reminder_minutes,
       entries: selectEntries.all(row.id).map((entry) => entry.content),
       version: row.version,
       updatedAt: row.updated_at,
@@ -106,10 +121,16 @@ export function createSessionStore(databasePath: string): SessionStore {
       database
         .prepare(
           `INSERT INTO active_session
-            (singleton_key, id, event_name, start_at, version, updated_at)
-           VALUES (1, ?, ?, ?, 1, ?)`,
+            (singleton_key, id, event_name, start_at, reminder_minutes, version, updated_at)
+           VALUES (1, ?, ?, ?, ?, 1, ?)`,
         )
-        .run(input.id, input.eventName, input.startAt, input.startAt);
+        .run(
+          input.id,
+          input.eventName,
+          input.startAt,
+          input.reminderMinutes ?? 25,
+          input.startAt,
+        );
     } catch (error) {
       if (error instanceof Error && error.message.includes("UNIQUE constraint")) {
         throw new SessionExistsError();

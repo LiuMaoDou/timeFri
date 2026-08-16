@@ -20,6 +20,7 @@ test("parseStoredSession migrates sessions without entries", () => {
       id: "session-1",
       eventName: "Write plan",
       startAt: 1000,
+      reminderMinutes: 25,
       entries: [],
       version: 0,
       updatedAt: 1000,
@@ -48,6 +49,7 @@ test("parseStoredSession accepts server version metadata", () => {
     id: "session-1",
     eventName: "Write plan",
     startAt: 1000,
+    reminderMinutes: 25,
     entries: ["First"],
     version: 3,
     updatedAt: 2000,
@@ -72,6 +74,7 @@ test("shouldReplaceSession accepts authoritative and newer server state", () => 
     id: "session-1",
     eventName: "Write",
     startAt: 1000,
+    reminderMinutes: 25,
     entries: ["First"],
     version: 2,
     updatedAt: 2000,
@@ -95,6 +98,7 @@ test("appendSessionEntry trims content and preserves order", () => {
     id: "session-1",
     eventName: "Write plan",
     startAt: 1000,
+    reminderMinutes: 25,
     entries: ["First note"],
   };
 

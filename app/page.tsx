@@ -93,6 +93,22 @@ function applyThemePreference(
   }
 }
 
+async function sendWeChatReminder(
+  sessionId: string,
+  interval: number,
+): Promise<boolean> {
+  try {
+    const response = await fetch("/api/reminder", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId, interval }),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
 export default function HomePage() {
   const [now, setNow] = useState<Date | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
@@ -119,6 +135,8 @@ export default function HomePage() {
   const [reminderNotice, setReminderNotice] =
     useState<ReminderNotice | null>(null);
   const [reminderRevision, setReminderRevision] = useState(0);
+  const [weChatNotificationConfigured, setWeChatNotificationConfigured] =
+    useState<boolean | null>(null);
   const [showToast, setShowToast] = useState(false);
   const [toastMessage, setToastMessage] = useState("");
   const [isMutating, setIsMutating] = useState(false);
@@ -137,6 +155,31 @@ export default function HomePage() {
     return () => {
       window.cancelAnimationFrame(frame);
       window.clearInterval(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    let isActive = true;
+
+    async function checkWeChatNotificationConfiguration() {
+      try {
+        const response = await fetch("/api/reminder", { cache: "no-store" });
+        const body = (await response.json()) as {
+          wechatNotificationConfigured?: unknown;
+        };
+        if (isActive) {
+          setWeChatNotificationConfigured(
+            response.ok && body.wechatNotificationConfigured === true,
+          );
+        }
+      } catch {
+        if (isActive) setWeChatNotificationConfigured(false);
+      }
+    }
+
+    void checkWeChatNotificationConfiguration();
+    return () => {
+      isActive = false;
     };
   }, []);
 
@@ -216,6 +259,7 @@ export default function HomePage() {
   const activeSessionId = session?.id ?? null;
   const activeSessionStartAt = session?.startAt ?? null;
   const activeSessionName = session?.eventName ?? "";
+  const activeSessionReminderMinutes = session?.reminderMinutes ?? null;
   const visibleReminderNotice =
     reminderNotice?.sessionId === activeSessionId ? reminderNotice : null;
 
@@ -225,7 +269,7 @@ export default function HomePage() {
     }
 
     const minutes =
-      parseReminderMinutes(reminderMinutes) ?? DEFAULT_REMINDER_MINUTES;
+      activeSessionReminderMinutes ?? DEFAULT_REMINDER_MINUTES;
     let marker = reminderMarkerRef.current;
 
     try {
@@ -309,6 +353,14 @@ export default function HomePage() {
           minutes,
           interval: firedInterval,
         });
+        void sendWeChatReminder(activeSessionId, firedInterval).then(
+          (delivered) => {
+            if (delivered) return;
+            setToastMessage("微信提醒发送失败，已显示应用内提醒");
+            setShowToast(true);
+            window.setTimeout(() => setShowToast(false), 2600);
+          },
+        );
       }
 
       setReminderRevision((revision) => revision + 1);
@@ -318,8 +370,8 @@ export default function HomePage() {
   }, [
     activeSessionId,
     activeSessionName,
+    activeSessionReminderMinutes,
     activeSessionStartAt,
-    reminderMinutes,
     reminderRevision,
   ]);
 
@@ -405,6 +457,7 @@ export default function HomePage() {
       id: crypto.randomUUID(),
       eventName: normalized,
       startAt: Date.now(),
+      reminderMinutes: normalizedReminderMinutes,
     };
 
     mutationInFlightRef.current = true;
@@ -658,7 +711,9 @@ export default function HomePage() {
 
   const isRunning = Boolean(session);
   const activeReminderMinutes =
-    parseReminderMinutes(reminderMinutes) ?? DEFAULT_REMINDER_MINUTES;
+    session?.reminderMinutes ??
+    parseReminderMinutes(reminderMinutes) ??
+    DEFAULT_REMINDER_MINUTES;
 
   return (
     <main className="app-shell">
@@ -706,6 +761,12 @@ export default function HomePage() {
               <span aria-hidden="true">◷</span>
               每 {activeReminderMinutes} 分钟提醒一次
             </p>
+            <div className="wechat-notification-inline" aria-live="polite">
+              {weChatNotificationConfigured === true && "虾推啥微信提醒已开启"}
+              {weChatNotificationConfigured === null && "正在检查微信提醒"}
+              {weChatNotificationConfigured === false &&
+                "微信提醒未配置，当前仅显示应用内弹窗"}
+            </div>
           </div>
         ) : (
           <>
@@ -834,6 +895,36 @@ export default function HomePage() {
                   </p>
                 )}
               </div>
+              <section
+                className="notification-setting"
+                aria-labelledby="notification-setting-title"
+              >
+                <div className="notification-setting-copy">
+                  <p
+                    className="notification-setting-title"
+                    id="notification-setting-title"
+                  >
+                    微信提醒
+                  </p>
+                  <p>
+                    {weChatNotificationConfigured === true &&
+                      "已配置虾推啥，每个间隔会发送微信通知。"}
+                    {weChatNotificationConfigured === null &&
+                      "正在检查虾推啥配置。"}
+                    {weChatNotificationConfigured === false &&
+                      "未配置 XTUIS_TOKEN，仍会显示应用内弹窗。"}
+                  </p>
+                </div>
+                <span
+                  className={`notification-permission-status ${
+                    weChatNotificationConfigured ? "is-granted" : ""
+                  }`}
+                >
+                  {weChatNotificationConfigured === true && "已开启"}
+                  {weChatNotificationConfigured === null && "检查中"}
+                  {weChatNotificationConfigured === false && "未配置"}
+                </span>
+              </section>
               <div className="dialog-actions">
                 <button
                   className="button button-ghost"

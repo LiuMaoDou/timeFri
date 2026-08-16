@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { createReminderHandlers } from "../../app/api/reminder/route.ts";
+import { createSessionStore } from "../../lib/session-store.ts";
+
+test("POST /api/reminder delivers and deduplicates the current interval", async () => {
+  const store = createSessionStore(":memory:");
+  store.create({
+    id: "session-1",
+    eventName: "Focus",
+    startAt: 0,
+    reminderMinutes: 1,
+  });
+  let deliveries = 0;
+  let deliveredMessage: { text: string; desp: string } | null = null;
+  const handlers = createReminderHandlers(
+    store,
+    async (message) => {
+      deliveries += 1;
+      deliveredMessage = message;
+    },
+    () => 60_000,
+  );
+  const request = () =>
+    new Request("http://localhost/api/reminder", {
+      method: "POST",
+      body: JSON.stringify({ sessionId: "session-1", interval: 1 }),
+    });
+
+  const firstResponse = await handlers.POST(request());
+  const secondResponse = await handlers.POST(request());
+
+  assert.equal(firstResponse.status, 200);
+  assert.equal((await firstResponse.json()).delivered, true);
+  assert.equal(secondResponse.status, 200);
+  assert.equal((await secondResponse.json()).deduplicated, true);
+  assert.equal(deliveries, 1);
+  assert.deepEqual(deliveredMessage, {
+    text: "远眺提醒 1",
+    desp: "该远眺啦~\n\n当前任务：Focus\n已持续：1 × 1 分钟",
+  });
+  store.close();
+});
+
+test("GET and POST /api/reminder report a missing Xtuis configuration", async () => {
+  const store = createSessionStore(":memory:");
+  const handlers = createReminderHandlers(store, null);
+
+  const statusResponse = await handlers.GET();
+  const sendResponse = await handlers.POST(
+    new Request("http://localhost/api/reminder", {
+      method: "POST",
+      body: JSON.stringify({ sessionId: "session-1", interval: 1 }),
+    }),
+  );
+
+  assert.deepEqual(await statusResponse.json(), {
+    ok: true,
+    wechatNotificationConfigured: false,
+  });
+  assert.equal(sendResponse.status, 503);
+  assert.equal((await sendResponse.json()).code, "NOT_CONFIGURED");
+  store.close();
+});
+
+test("POST /api/reminder rejects stale and unrelated reminders", async () => {
+  const store = createSessionStore(":memory:");
+  store.create({
+    id: "session-1",
+    eventName: "Focus",
+    startAt: 0,
+    reminderMinutes: 1,
+  });
+  const handlers = createReminderHandlers(store, async () => {}, () => 60_000);
+
+  const staleResponse = await handlers.POST(
+    new Request("http://localhost/api/reminder", {
+      method: "POST",
+      body: JSON.stringify({ sessionId: "session-1", interval: 2 }),
+    }),
+  );
+  const unrelatedResponse = await handlers.POST(
+    new Request("http://localhost/api/reminder", {
+      method: "POST",
+      body: JSON.stringify({ sessionId: "session-2", interval: 1 }),
+    }),
+  );
+
+  assert.equal(staleResponse.status, 409);
+  assert.equal(unrelatedResponse.status, 400);
+  store.close();
+});

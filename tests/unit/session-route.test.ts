@@ -26,6 +26,7 @@ test("POST /api/session creates and returns the shared session", async () => {
         id: "session-1",
         eventName: "  Write plan  ",
         startAt: 1000,
+        reminderMinutes: 45,
       }),
     }),
   );
@@ -33,6 +34,7 @@ test("POST /api/session creates and returns the shared session", async () => {
   assert.equal(response.status, 201);
   assert.equal((await response.json()).session.eventName, "Write plan");
   assert.equal(store.get()?.id, "session-1");
+  assert.equal(store.get()?.reminderMinutes, 45);
   store.close();
 });
 
