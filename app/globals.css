@@ -370,6 +370,21 @@ button {
   text-shadow: 0 14px 42px rgba(95, 99, 232, 0.24);
 }
 
+.reminder-status {
+  display: inline-flex;
+  min-height: 34px;
+  margin: 24px 0 0;
+  align-items: center;
+  gap: 8px;
+  padding: 0 13px;
+  border: 1px solid var(--running-border);
+  border-radius: 999px;
+  color: var(--running-text);
+  background: var(--running-background);
+  font-size: 12px;
+  font-weight: 700;
+}
+
 .session-date-line {
   margin: 0 0 8px;
 }
@@ -650,6 +665,33 @@ textarea:focus-visible {
   font-weight: 600;
 }
 
+.reminder-field {
+  margin-top: 22px;
+}
+
+.reminder-input-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.dialog-card .reminder-input-row input {
+  width: 132px;
+  flex: 0 0 132px;
+}
+
+.reminder-unit {
+  color: var(--muted-strong);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.reminder-hint {
+  margin: 8px 2px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .field-meta {
   display: flex;
   margin-top: 9px;
@@ -765,6 +807,36 @@ textarea:focus-visible {
   transform: translate(-50%, 20px);
   transition: 220ms ease;
   backdrop-filter: blur(14px);
+}
+
+.reminder-backdrop {
+  z-index: 40;
+}
+
+.reminder-dialog {
+  text-align: center;
+}
+
+.reminder-icon {
+  display: grid;
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 22px;
+  border: 1px solid var(--running-border);
+  border-radius: 22px;
+  place-items: center;
+  color: var(--accent-dark);
+  background: var(--accent-soft);
+  box-shadow: 0 16px 40px rgba(95, 99, 232, 0.18);
+  font-size: 31px;
+}
+
+.reminder-dialog .dialog-copy {
+  margin-bottom: 26px;
+}
+
+.reminder-confirm {
+  width: 100%;
 }
 
 .toast span {

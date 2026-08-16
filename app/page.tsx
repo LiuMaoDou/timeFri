@@ -19,6 +19,17 @@ import {
   shouldReplaceSession,
   type StoredSession,
 } from "../lib/session";
+import {
+  DEFAULT_REMINDER_MINUTES,
+  getNextReminderDelay,
+  getReminderInterval,
+  isReminderMarked,
+  MAX_REMINDER_MINUTES,
+  MIN_REMINDER_MINUTES,
+  parseReminderMarker,
+  parseReminderMinutes,
+  type ReminderMarker,
+} from "../lib/reminder";
 
 type Phase =
   | "idle"
@@ -30,6 +41,15 @@ type Phase =
 
 const STORAGE_KEY = "timeFri.activeSession.v1";
 const THEME_STORAGE_KEY = "timeFri.theme.v1";
+const REMINDER_STORAGE_KEY = "timeFri.reminderMinutes.v1";
+const REMINDER_MARKER_KEY = "timeFri.reminderFired.v1";
+
+type ReminderNotice = {
+  sessionId: string;
+  eventName: string;
+  minutes: number;
+  interval: number;
+};
 
 const themeOptions: Array<{
   value: ThemePreference;
@@ -81,6 +101,24 @@ export default function HomePage() {
   const [summary, setSummary] = useState("");
   const [eventError, setEventError] = useState("");
   const [summaryError, setSummaryError] = useState("");
+  const [reminderMinutes, setReminderMinutes] = useState(() => {
+    if (typeof window === "undefined") {
+      return String(DEFAULT_REMINDER_MINUTES);
+    }
+
+    try {
+      const storedMinutes = parseReminderMinutes(
+        window.localStorage.getItem(REMINDER_STORAGE_KEY),
+      );
+      return String(storedMinutes ?? DEFAULT_REMINDER_MINUTES);
+    } catch {
+      return String(DEFAULT_REMINDER_MINUTES);
+    }
+  });
+  const [reminderError, setReminderError] = useState("");
+  const [reminderNotice, setReminderNotice] =
+    useState<ReminderNotice | null>(null);
+  const [reminderRevision, setReminderRevision] = useState(0);
   const [showToast, setShowToast] = useState(false);
   const [toastMessage, setToastMessage] = useState("");
   const [isMutating, setIsMutating] = useState(false);
@@ -88,6 +126,7 @@ export default function HomePage() {
     useState<ThemePreference>("system");
   const sessionRef = useRef<StoredSession | null>(null);
   const mutationInFlightRef = useRef(false);
+  const reminderMarkerRef = useRef<ReminderMarker | null>(null);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -174,9 +213,123 @@ export default function HomePage() {
     };
   }, []);
 
+  const activeSessionId = session?.id ?? null;
+  const activeSessionStartAt = session?.startAt ?? null;
+  const activeSessionName = session?.eventName ?? "";
+  const visibleReminderNotice =
+    reminderNotice?.sessionId === activeSessionId ? reminderNotice : null;
+
+  useEffect(() => {
+    if (!activeSessionId || activeSessionStartAt === null) {
+      return;
+    }
+
+    const minutes =
+      parseReminderMinutes(reminderMinutes) ?? DEFAULT_REMINDER_MINUTES;
+    let marker = reminderMarkerRef.current;
+
+    try {
+      marker =
+        parseReminderMarker(
+          window.localStorage.getItem(REMINDER_MARKER_KEY),
+        ) ?? marker;
+    } catch {
+      // The reminder still works in the current tab when storage is unavailable.
+    }
+    reminderMarkerRef.current = marker;
+
+    const now = Date.now();
+    const currentInterval = getReminderInterval(
+      activeSessionStartAt,
+      minutes,
+      now,
+    );
+    const completedInterval =
+      marker?.sessionId === activeSessionId && marker.minutes === minutes
+        ? marker.interval
+        : 0;
+
+    const reminderIsOverdue =
+      currentInterval > 0 &&
+      !isReminderMarked(marker, activeSessionId, minutes, currentInterval);
+    const delay = reminderIsOverdue
+      ? 0
+      : getNextReminderDelay(
+          activeSessionStartAt,
+          minutes,
+          completedInterval,
+          now,
+        );
+    const timer = window.setTimeout(() => {
+      const firedAt = Date.now();
+      const firedInterval = getReminderInterval(
+        activeSessionStartAt,
+        minutes,
+        firedAt,
+      );
+      let latestMarker = reminderMarkerRef.current;
+
+      try {
+        latestMarker =
+          parseReminderMarker(
+            window.localStorage.getItem(REMINDER_MARKER_KEY),
+          ) ?? latestMarker;
+      } catch {
+        // The current tab can still show the reminder without shared storage.
+      }
+
+      if (
+        firedInterval > 0 &&
+        !isReminderMarked(
+          latestMarker,
+          activeSessionId,
+          minutes,
+          firedInterval,
+        )
+      ) {
+        const nextMarker = {
+          sessionId: activeSessionId,
+          minutes,
+          interval: firedInterval,
+        };
+        reminderMarkerRef.current = nextMarker;
+
+        try {
+          window.localStorage.setItem(
+            REMINDER_MARKER_KEY,
+            JSON.stringify(nextMarker),
+          );
+        } catch {
+          // Continue with the in-page reminder when storage is unavailable.
+        }
+
+        setReminderNotice({
+          sessionId: activeSessionId,
+          eventName: activeSessionName,
+          minutes,
+          interval: firedInterval,
+        });
+      }
+
+      setReminderRevision((revision) => revision + 1);
+    }, delay);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    activeSessionId,
+    activeSessionName,
+    activeSessionStartAt,
+    reminderMinutes,
+    reminderRevision,
+  ]);
+
   useEffect(() => {
     function handleEscape(event: globalThis.KeyboardEvent) {
       if (event.key !== "Escape") return;
+      if (visibleReminderNotice) {
+        setReminderNotice(null);
+        return;
+      }
       if (phase === "start") {
         setEventName("");
         setEventError("");
@@ -190,7 +343,7 @@ export default function HomePage() {
 
     window.addEventListener("keydown", handleEscape);
     return () => window.removeEventListener("keydown", handleEscape);
-  }, [phase, session]);
+  }, [phase, session, visibleReminderNotice]);
 
   const elapsed = useMemo(() => {
     if (!session || !now) return "00:00:00";
@@ -218,16 +371,34 @@ export default function HomePage() {
   function openStartDialog() {
     setEventName("");
     setEventError("");
+    setReminderError("");
     setPhase("start");
   }
 
   async function confirmStart(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const normalized = eventName.trim();
+    const normalizedReminderMinutes = parseReminderMinutes(reminderMinutes);
 
     if (!normalized) {
       setEventError("请输入事件名称");
       return;
+    }
+
+    if (!normalizedReminderMinutes) {
+      setReminderError(
+        `请输入 ${MIN_REMINDER_MINUTES}–${MAX_REMINDER_MINUTES} 之间的整数`,
+      );
+      return;
+    }
+
+    try {
+      window.localStorage.setItem(
+        REMINDER_STORAGE_KEY,
+        String(normalizedReminderMinutes),
+      );
+    } catch {
+      // The current reminder still works when storage is unavailable.
     }
 
     const nextSession = {
@@ -288,6 +459,7 @@ export default function HomePage() {
     setEventName("");
     setSummary("");
     setSummaryError("");
+    setReminderNotice(null);
     setPhase("idle");
     displayToast(message);
   }
@@ -485,6 +657,8 @@ export default function HomePage() {
   }
 
   const isRunning = Boolean(session);
+  const activeReminderMinutes =
+    parseReminderMinutes(reminderMinutes) ?? DEFAULT_REMINDER_MINUTES;
 
   return (
     <main className="app-shell">
@@ -527,6 +701,10 @@ export default function HomePage() {
             </h1>
             <p className="elapsed running-elapsed" aria-label={`已经持续 ${elapsed}`}>
               {elapsed}
+            </p>
+            <p className="reminder-status">
+              <span aria-hidden="true">◷</span>
+              每 {activeReminderMinutes} 分钟提醒一次
             </p>
           </div>
         ) : (
@@ -625,6 +803,37 @@ export default function HomePage() {
                   {eventError}
                 </p>
               )}
+              <div className="reminder-field">
+                <label htmlFor="reminder-minutes">提醒时间</label>
+                <div className="reminder-input-row">
+                  <input
+                    id="reminder-minutes"
+                    type="number"
+                    inputMode="numeric"
+                    min={MIN_REMINDER_MINUTES}
+                    max={MAX_REMINDER_MINUTES}
+                    step={1}
+                    value={reminderMinutes}
+                    onChange={(event) => {
+                      setReminderMinutes(event.target.value);
+                      setReminderError("");
+                    }}
+                    aria-invalid={Boolean(reminderError)}
+                    aria-describedby={
+                      reminderError ? "reminder-error" : "reminder-hint"
+                    }
+                  />
+                  <span className="reminder-unit">分钟后</span>
+                </div>
+                <p className="reminder-hint" id="reminder-hint">
+                  启动后按此间隔持续弹窗提醒，计时会继续
+                </p>
+                {reminderError && (
+                  <p className="field-error" id="reminder-error" role="alert">
+                    {reminderError}
+                  </p>
+                )}
+              </div>
               <div className="dialog-actions">
                 <button
                   className="button button-ghost"
@@ -754,6 +963,43 @@ export default function HomePage() {
                 </button>
               </div>
             </form>
+          </section>
+        </div>
+      )}
+
+      {visibleReminderNotice && (
+        <div className="dialog-backdrop reminder-backdrop" role="presentation">
+          <section
+            className="dialog-card reminder-dialog"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="reminder-dialog-title"
+            aria-describedby="reminder-dialog-copy"
+          >
+            <button
+              className="dialog-close"
+              type="button"
+              aria-label="关闭提醒"
+              onClick={() => setReminderNotice(null)}
+            >
+              ×
+            </button>
+            <div className="reminder-icon" aria-hidden="true">◷</div>
+            <p className="dialog-kicker">
+              第 {visibleReminderNotice.interval} 次专注提醒
+            </p>
+            <h2 id="reminder-dialog-title">该远眺啦~</h2>
+            <p className="dialog-copy" id="reminder-dialog-copy">
+              “{visibleReminderNotice.eventName}”仍在计时中。看看远处，放松一下眼睛。
+            </p>
+            <button
+              className="button button-primary reminder-confirm"
+              type="button"
+              autoFocus
+              onClick={() => setReminderNotice(null)}
+            >
+              知道了，继续计时
+            </button>
           </section>
         </div>
       )}
