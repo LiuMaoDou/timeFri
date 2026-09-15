@@ -43,7 +43,14 @@
   --field-border: rgba(25, 28, 50, 0.13);
   --placeholder: #a4a7b4;
   --backdrop: rgba(19, 20, 30, 0.28);
-  --grid-line: rgba(95, 99, 232, 0.028);
+  --grid-line: rgba(95, 99, 180, 0.075);
+  --ambient-size: clamp(460px, 48vw, 720px);
+  --ambient-one-color: rgba(151, 139, 244, 0.32);
+  --ambient-two-color: rgba(91, 193, 208, 0.26);
+  --ambient-top: -180px;
+  --ambient-right: -160px;
+  --ambient-bottom: -220px;
+  --ambient-left: -180px;
   --running-background: rgba(238, 239, 255, 0.8);
   --running-border: rgba(95, 99, 232, 0.2);
   --running-text: #4d51cd;
@@ -74,6 +81,13 @@ html[data-theme="dark"] {
   --placeholder: #747887;
   --backdrop: rgba(3, 4, 7, 0.62);
   --grid-line: rgba(146, 149, 255, 0.05);
+  --ambient-size: 460px;
+  --ambient-one-color: rgba(134, 137, 246, 0.2);
+  --ambient-two-color: rgba(102, 197, 210, 0.16);
+  --ambient-top: -250px;
+  --ambient-right: -120px;
+  --ambient-bottom: -310px;
+  --ambient-left: -150px;
   --running-background: rgba(82, 86, 180, 0.2);
   --running-border: rgba(146, 149, 255, 0.34);
   --running-text: #d4d5ff;
@@ -136,8 +150,8 @@ button {
 .ambient {
   position: absolute;
   z-index: -2;
-  width: 460px;
-  height: 460px;
+  width: var(--ambient-size);
+  height: var(--ambient-size);
   border-radius: 50%;
   filter: blur(2px);
   opacity: 0.7;
@@ -145,15 +159,15 @@ button {
 }
 
 .ambient-one {
-  top: -250px;
-  right: -120px;
-  background: radial-gradient(circle, rgba(134, 137, 246, 0.2), transparent 68%);
+  top: var(--ambient-top);
+  right: var(--ambient-right);
+  background: radial-gradient(circle, var(--ambient-one-color), transparent 68%);
 }
 
 .ambient-two {
-  bottom: -310px;
-  left: -150px;
-  background: radial-gradient(circle, rgba(102, 197, 210, 0.16), transparent 68%);
+  bottom: var(--ambient-bottom);
+  left: var(--ambient-left);
+  background: radial-gradient(circle, var(--ambient-two-color), transparent 68%);
 }
 
 .topbar,
@@ -264,7 +278,8 @@ button {
 
 .clock-stage {
   display: flex;
-  width: min(780px, 100%);
+  width: 100%;
+  container-type: inline-size;
   min-height: 620px;
   margin: 0 auto;
   align-items: center;
@@ -284,7 +299,8 @@ button {
 .clock {
   margin: 0;
   font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
-  font-size: clamp(58px, 12vw, 132px);
+  font-size: max(40px, min(22cqw, 26dvh));
+  white-space: nowrap;
   font-weight: 500;
   line-height: 0.92;
   letter-spacing: -0.075em;
@@ -294,7 +310,7 @@ button {
 
 .running-session-hero {
   display: flex;
-  width: min(780px, 100%);
+  width: 100%;
   min-height: 170px;
   align-items: center;
   justify-content: center;
@@ -363,7 +379,8 @@ button {
 
 .running-elapsed {
   margin: 0;
-  font-size: clamp(52px, 10vw, 112px);
+  font-size: max(36px, min(19cqw, 20dvh));
+  white-space: nowrap;
   font-weight: 700;
   line-height: 0.92;
   letter-spacing: -0.04em;
@@ -406,7 +423,7 @@ button {
 
 .session-clock {
   color: var(--text);
-  font-size: clamp(38px, 6vw, 66px);
+  font-size: clamp(32px, min(12cqw, 8dvh), 66px);
   line-height: 1;
 }
 
@@ -986,18 +1003,9 @@ textarea:focus-visible {
     padding: 32px 0;
   }
 
-  .clock {
-    max-width: 100%;
-    font-size: clamp(48px, 18vw, 82px);
-  }
-
   .running-session-name {
     margin-bottom: 18px;
     font-size: clamp(28px, 8vw, 42px);
-  }
-
-  .running-elapsed {
-    font-size: clamp(50px, 15vw, 76px);
   }
 
   .session-area.has-session + .controls {
@@ -1101,10 +1109,6 @@ textarea:focus-visible {
   .theme-option {
     width: 30px;
     height: 30px;
-  }
-
-  .clock {
-    font-size: clamp(46px, 17vw, 62px);
   }
 
   .date-line {
