@@ -17,6 +17,8 @@ type SessionRow = {
   id: string;
   event_name: string;
   start_at: number;
+  paused_at: number | null;
+  paused_ms: number;
   reminder_minutes: number;
   version: number;
   updated_at: number;
@@ -44,6 +46,7 @@ export type SessionStore = {
   get(): StoredSession | null;
   create(input: CreateSessionInput): StoredSession;
   append(sessionId: string, content: string, now?: number): StoredSession;
+  setPaused(sessionId: string, paused: boolean, version: number, now: number): StoredSession;
   delete(sessionId: string): boolean;
   close(): void;
 };
@@ -64,6 +67,8 @@ export function createSessionStore(databasePath: string): SessionStore {
       id TEXT NOT NULL UNIQUE,
       event_name TEXT NOT NULL,
       start_at INTEGER NOT NULL,
+      paused_at INTEGER,
+      paused_ms INTEGER NOT NULL DEFAULT 0,
       reminder_minutes INTEGER NOT NULL DEFAULT 25,
       version INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
@@ -89,8 +94,15 @@ export function createSessionStore(databasePath: string): SessionStore {
     `);
   }
 
+  if (!activeSessionColumns.some((column) => column.name === "paused_at")) {
+    database.exec("ALTER TABLE active_session ADD COLUMN paused_at INTEGER");
+  }
+  if (!activeSessionColumns.some((column) => column.name === "paused_ms")) {
+    database.exec("ALTER TABLE active_session ADD COLUMN paused_ms INTEGER NOT NULL DEFAULT 0");
+  }
+
   const selectSession = database.prepare<[], SessionRow>(`
-    SELECT id, event_name, start_at, reminder_minutes, version, updated_at
+    SELECT id, event_name, start_at, paused_at, paused_ms, reminder_minutes, version, updated_at
     FROM active_session
     WHERE singleton_key = 1
   `);
@@ -109,6 +121,8 @@ export function createSessionStore(databasePath: string): SessionStore {
       id: row.id,
       eventName: row.event_name,
       startAt: row.start_at,
+      pausedAt: row.paused_at,
+      pausedMs: row.paused_ms,
       reminderMinutes: row.reminder_minutes,
       entries: selectEntries.all(row.id).map((entry) => entry.content),
       version: row.version,
@@ -182,6 +196,31 @@ export function createSessionStore(databasePath: string): SessionStore {
     return appendTransaction.immediate(sessionId, content, now);
   }
 
+  const setPaused = database.transaction(
+    (sessionId: string, paused: boolean, version: number, now: number) => {
+      const session = selectSession.get();
+      if (!session || session.id !== sessionId || session.version !== version) {
+        throw new SessionChangedError();
+      }
+
+      if (paused !== (session.paused_at !== null)) {
+        const breakMs = session.paused_at === null
+          ? 0
+          : Math.max(0, now - session.paused_at);
+        database
+          .prepare(
+            `UPDATE active_session
+             SET paused_at = ?, paused_ms = paused_ms + ?,
+                 version = version + 1, updated_at = ?
+             WHERE singleton_key = 1 AND id = ?`,
+          )
+          .run(paused ? now : null, breakMs, now, sessionId);
+      }
+
+      return get() as StoredSession;
+    },
+  );
+
   function deleteSession(sessionId: string): boolean {
     const session = selectSession.get();
     if (!session || session.id !== sessionId) {
@@ -197,6 +236,7 @@ export function createSessionStore(databasePath: string): SessionStore {
     get,
     create,
     append,
+    setPaused: setPaused.immediate,
     delete: deleteSession,
     close: () => database.close(),
   };

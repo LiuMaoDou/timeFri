@@ -1,4 +1,5 @@
 import { sendFlomoMemo, type FlomoMemoInput } from "../../../../lib/flomo.ts";
+import { getElapsedMs } from "../../../../lib/session.ts";
 import {
   getSessionStore,
   SessionChangedError,
@@ -101,7 +102,7 @@ export function createFinishHandler({
           entries: session.entries,
           startAt: new Date(session.startAt).toISOString(),
           endAt: new Date(endAt).toISOString(),
-          durationSeconds: Math.floor((endAt - session.startAt) / 1000),
+          durationSeconds: Math.floor(getElapsedMs(session, endAt) / 1000),
         },
       });
     } catch {

@@ -1,4 +1,5 @@
 import { getReminderInterval } from "../../../lib/reminder.ts";
+import { getTimerStartAt } from "../../../lib/session.ts";
 import {
   getSessionStore,
   type SessionStore,
@@ -88,11 +89,11 @@ export function createReminderHandlers(
       }
 
       const currentInterval = getReminderInterval(
-        session.startAt,
+        getTimerStartAt(session),
         session.reminderMinutes,
         now(),
       );
-      if (currentInterval !== interval) {
+      if (session.pausedAt !== null || currentInterval !== interval) {
         return jsonResponse({ ok: false, code: "STALE_REMINDER" }, 409);
       }
 

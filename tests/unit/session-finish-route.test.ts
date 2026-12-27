@@ -114,3 +114,28 @@ test("POST /api/session/finish validates configuration, session, and content", a
   assert.notEqual(store.get(), null);
   store.close();
 });
+
+test("finishing while paused excludes all breaks but retains wall-clock timestamps", async () => {
+  const store = createSessionStore(":memory:");
+  store.create({ id: "s", eventName: "Write", startAt: 1000 });
+  store.setPaused("s", true, 1, 2500);
+  store.setPaused("s", false, 2, 5500);
+  store.setPaused("s", true, 3, 7000);
+  const memos: FlomoMemoInput[] = [];
+  const finish = createFinishHandler({
+    store,
+    getWebhookUrl: () => "https://flomoapp.com/iwh/test",
+    now: () => 12_000,
+    sendMemo: async ({ memo }) => { memos.push(memo); },
+  });
+
+  const response = await finish(new Request("http://localhost/api/session/finish", {
+    method: "POST",
+    body: JSON.stringify({ sessionId: "s", finalEntry: "Done" }),
+  }));
+  assert.equal(response.status, 200);
+  assert.equal(memos[0].durationSeconds, 3);
+  assert.equal(memos[0].startAt, new Date(1000).toISOString());
+  assert.equal(memos[0].endAt, new Date(12_000).toISOString());
+  store.close();
+});

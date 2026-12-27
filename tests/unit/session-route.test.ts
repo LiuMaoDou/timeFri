@@ -161,3 +161,31 @@ test("DELETE /api/session rejects invalid and stale session ids", async () => {
   assert.notEqual(store.get(), null);
   store.close();
 });
+
+test("PATCH /api/session pauses and resumes using server time and the current version", async () => {
+  const store = createSessionStore(":memory:");
+  store.create({ id: "s", eventName: "Write", startAt: 1000 });
+  let now = 2000;
+  const handlers = createSessionHandlers(store, () => now);
+  const update = (action: string, version: number, sessionId = "s") =>
+    handlers.PATCH(new Request("http://localhost/api/session", {
+      method: "PATCH",
+      body: JSON.stringify({ sessionId, action, version }),
+    }));
+
+  assert.equal((await update("stop", 1)).status, 400);
+  assert.equal((await update("pause", 1, "old")).status, 409);
+  const paused = await update("pause", 1);
+  assert.equal(paused.status, 200);
+  assert.equal((await paused.json()).session.pausedAt, 2000);
+
+  now = 6000;
+  const stale = await update("resume", 1);
+  assert.equal(stale.status, 409);
+  assert.equal((await stale.json()).session.pausedAt, 2000);
+  const resumed = await update("resume", 2);
+  assert.equal(resumed.status, 200);
+  assert.equal((await resumed.json()).session.pausedMs, 4000);
+  assert.equal(store.get()?.pausedAt, null);
+  store.close();
+});

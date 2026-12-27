@@ -91,3 +91,27 @@ test("POST /api/reminder rejects stale and unrelated reminders", async () => {
   assert.equal(unrelatedResponse.status, 400);
   store.close();
 });
+
+test("reminders stop during breaks and resume with the remaining time", async () => {
+  const store = createSessionStore(":memory:");
+  store.create({ id: "s", eventName: "Read", startAt: 0, reminderMinutes: 1 });
+  let now = 60_000;
+  let deliveries = 0;
+  const handlers = createReminderHandlers(store, async () => {
+    deliveries += 1;
+  }, () => now);
+  const send = () => handlers.POST(new Request("http://localhost/api/reminder", {
+    method: "POST",
+    body: JSON.stringify({ sessionId: "s", interval: 1 }),
+  }));
+
+  store.setPaused("s", true, 1, 45_000);
+  assert.equal((await send()).status, 409);
+  store.setPaused("s", false, 2, now);
+  assert.equal((await send()).status, 409);
+  assert.equal(deliveries, 0);
+  now += 15_000;
+  assert.equal((await send()).status, 200);
+  assert.equal(deliveries, 1);
+  store.close();
+});

@@ -15,6 +15,8 @@ import {
   type ThemePreference,
 } from "../lib/theme";
 import {
+  getElapsedMs,
+  getTimerStartAt,
   parseStoredSession,
   shouldReplaceSession,
   type StoredSession,
@@ -33,7 +35,7 @@ import {
 
 type Phase =
   | "idle"
-  | "start"
+  | "settings"
   | "running"
   | "end"
   | "ending"
@@ -115,20 +117,19 @@ export default function HomePage() {
   const [session, setSession] = useState<StoredSession | null>(null);
   const [eventName, setEventName] = useState("");
   const [summary, setSummary] = useState("");
-  const [eventError, setEventError] = useState("");
   const [summaryError, setSummaryError] = useState("");
   const [reminderMinutes, setReminderMinutes] = useState(() => {
     if (typeof window === "undefined") {
-      return String(DEFAULT_REMINDER_MINUTES);
+      return DEFAULT_REMINDER_MINUTES;
     }
 
     try {
       const storedMinutes = parseReminderMinutes(
         window.localStorage.getItem(REMINDER_STORAGE_KEY),
       );
-      return String(storedMinutes ?? DEFAULT_REMINDER_MINUTES);
+      return storedMinutes ?? DEFAULT_REMINDER_MINUTES;
     } catch {
-      return String(DEFAULT_REMINDER_MINUTES);
+      return DEFAULT_REMINDER_MINUTES;
     }
   });
   const [reminderError, setReminderError] = useState("");
@@ -210,13 +211,14 @@ export default function HomePage() {
 
         sessionRef.current = incoming;
         setSession(incoming);
+        if (incoming?.pausedAt != null) setReminderNotice(null);
         setPhase((currentPhase) => {
           if (incoming) {
             return currentPhase === "end" && current?.id === incoming.id
               ? "end"
               : "running";
           }
-          return currentPhase === "start" ? "start" : "idle";
+          return currentPhase === "settings" ? "settings" : "idle";
         });
       } catch {
         // Keep the most recent server state and retry on the next poll.
@@ -257,11 +259,15 @@ export default function HomePage() {
   }, []);
 
   const activeSessionId = session?.id ?? null;
-  const activeSessionStartAt = session?.startAt ?? null;
+  const isPaused = session?.pausedAt != null;
+  const activeSessionStartAt =
+    session && !isPaused ? getTimerStartAt(session) : null;
   const activeSessionName = session?.eventName ?? "";
   const activeSessionReminderMinutes = session?.reminderMinutes ?? null;
   const visibleReminderNotice =
-    reminderNotice?.sessionId === activeSessionId ? reminderNotice : null;
+    !isPaused && reminderNotice?.sessionId === activeSessionId
+      ? reminderNotice
+      : null;
 
   useEffect(() => {
     if (!activeSessionId || activeSessionStartAt === null) {
@@ -382,9 +388,7 @@ export default function HomePage() {
         setReminderNotice(null);
         return;
       }
-      if (phase === "start") {
-        setEventName("");
-        setEventError("");
+      if (phase === "settings") {
         setPhase(session ? "running" : "idle");
       }
       if (phase === "end") {
@@ -399,7 +403,7 @@ export default function HomePage() {
 
   const elapsed = useMemo(() => {
     if (!session || !now) return "00:00:00";
-    return formatElapsed(now.getTime() - session.startAt);
+    return formatElapsed(getElapsedMs(session, now.getTime()));
   }, [now, session]);
 
   const clockText = now
@@ -420,49 +424,39 @@ export default function HomePage() {
       }).format(now)
     : "正在读取本地时间";
 
-  function openStartDialog() {
-    setEventName("");
-    setEventError("");
-    setReminderError("");
-    setPhase("start");
-  }
-
-  async function confirmStart(event: FormEvent<HTMLFormElement>) {
+  function saveSettings(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const normalized = eventName.trim();
-    const normalizedReminderMinutes = parseReminderMinutes(reminderMinutes);
+    const fields = new FormData(event.currentTarget);
+    const minutes = parseReminderMinutes(fields.get("reminderMinutes"));
 
-    if (!normalized) {
-      setEventError("请输入事件名称");
-      return;
-    }
-
-    if (!normalizedReminderMinutes) {
+    if (!minutes) {
       setReminderError(
         `请输入 ${MIN_REMINDER_MINUTES}–${MAX_REMINDER_MINUTES} 之间的整数`,
       );
       return;
     }
 
+    setEventName(String(fields.get("eventName") ?? "").trim());
+    setReminderMinutes(minutes);
     try {
-      window.localStorage.setItem(
-        REMINDER_STORAGE_KEY,
-        String(normalizedReminderMinutes),
-      );
+      window.localStorage.setItem(REMINDER_STORAGE_KEY, String(minutes));
     } catch {
       // The current reminder still works when storage is unavailable.
     }
+    setPhase("idle");
+  }
 
-    const nextSession = {
-      id: crypto.randomUUID(),
-      eventName: normalized,
-      startAt: Date.now(),
-      reminderMinutes: normalizedReminderMinutes,
-    };
-
+  async function startSession() {
+    if (sessionRef.current || mutationInFlightRef.current) return;
     mutationInFlightRef.current = true;
     setIsMutating(true);
     try {
+      const nextSession = {
+        id: crypto.randomUUID(),
+        eventName: eventName || "专注计时",
+        startAt: Date.now(),
+        reminderMinutes,
+      };
       const response = await fetch("/api/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -479,15 +473,55 @@ export default function HomePage() {
           displayToast("已同步正在记录的事件");
           return;
         }
-        setEventError("启动失败，请检查服务器后重试");
+        displayToast("启动失败，请检查服务器后重试");
         return;
       }
 
       sessionRef.current = storedSession;
       setSession(storedSession);
+      setEventName("");
+      setNow(new Date());
       setPhase("running");
     } catch {
-      setEventError("启动失败，请检查网络后重试");
+      displayToast("启动失败，请检查网络后重试");
+    } finally {
+      mutationInFlightRef.current = false;
+      setIsMutating(false);
+    }
+  }
+
+  async function togglePause() {
+    if (!session || mutationInFlightRef.current) return;
+
+    mutationInFlightRef.current = true;
+    setIsMutating(true);
+    try {
+      const response = await fetch("/api/session", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sessionId: session.id,
+          version: session.version,
+          action: isPaused ? "resume" : "pause",
+        }),
+      });
+      const body = (await response.json()) as { session?: unknown };
+      const updated = parseStoredSession(body.session);
+      if (response.status === 409 && body.session === null) {
+        clearFinishedSession("当前事件已在其他浏览器结束");
+        return;
+      }
+      if (!updated || (!response.ok && response.status !== 409)) {
+        displayToast("计时状态更新失败，请稍后重试");
+        return;
+      }
+      sessionRef.current = updated;
+      setSession(updated);
+      setNow(new Date());
+      setReminderNotice(null);
+      if (response.status === 409) displayToast("已同步最新计时状态");
+    } catch {
+      displayToast("计时状态更新失败，请检查网络后重试");
     } finally {
       mutationInFlightRef.current = false;
       setIsMutating(false);
@@ -709,11 +743,7 @@ export default function HomePage() {
     setThemePreference(preference);
   }
 
-  const isRunning = Boolean(session);
-  const activeReminderMinutes =
-    session?.reminderMinutes ??
-    parseReminderMinutes(reminderMinutes) ??
-    DEFAULT_REMINDER_MINUTES;
+  const isRunning = Boolean(session) && !isPaused;
 
   return (
     <main className="app-shell">
@@ -740,9 +770,9 @@ export default function HomePage() {
               </button>
             ))}
           </div>
-          <div className={`status-dot ${isRunning ? "is-running" : ""}`}>
+          <div className={`status-dot ${isRunning ? "is-running" : ""}`} role="status">
             <span aria-hidden="true" />
-            {isRunning ? "记录中" : "空闲"}
+            {isPaused ? "已暂停" : isRunning ? "记录中" : "空闲"}
           </div>
         </div>
       </header>
@@ -759,13 +789,16 @@ export default function HomePage() {
             </p>
             <p className="reminder-status">
               <span aria-hidden="true">◷</span>
-              每 {activeReminderMinutes} 分钟提醒一次
+              {isPaused ? "提醒已暂停" : `每 ${session.reminderMinutes} 分钟提醒一次`}
             </p>
             <div className="wechat-notification-inline" aria-live="polite">
-              {weChatNotificationConfigured === true && "虾推啥微信提醒已开启"}
-              {weChatNotificationConfigured === null && "正在检查微信提醒"}
-              {weChatNotificationConfigured === false &&
-                "微信提醒未配置，当前仅显示应用内弹窗"}
+              {isPaused
+                ? "继续后按剩余时间提醒"
+                : weChatNotificationConfigured === null
+                  ? "正在检查微信提醒"
+                  : weChatNotificationConfigured
+                    ? "虾推啥微信提醒已开启"
+                    : "微信提醒未配置，当前仅显示应用内弹窗"}
             </div>
           </div>
         ) : (
@@ -777,7 +810,7 @@ export default function HomePage() {
           </>
         )}
 
-        <div className={`session-area ${isRunning ? "has-session" : ""}`}>
+        <div className={`session-area ${session ? "has-session" : ""}`}>
           {session ? (
             <>
               <p className="date-line session-date-line">{dateText}</p>
@@ -791,30 +824,59 @@ export default function HomePage() {
             </>
           ) : (
             <>
-              <p className="session-label">准备好开始一段专注时间</p>
-              <p className="idle-copy">记录开始，专注当下；记录结束，留下总结。</p>
+              <p className="idle-copy">{eventName || "准备好开始一段专注时间"}</p>
+              <button
+                type="button"
+                className="timer-settings"
+                disabled={isMutating}
+                onClick={() => {
+                  setReminderError("");
+                  setPhase("settings");
+                }}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                  <path d="M3 7h4m6 0h8M3 17h8m6 0h4" />
+                  <circle cx="10" cy="7" r="3" />
+                  <circle cx="14" cy="17" r="3" />
+                </svg>
+                计时设置
+              </button>
             </>
           )}
         </div>
 
         <div className="controls" aria-label="计时控制">
           <button
-            className="button button-primary"
+            className={`button ${session ? "button-secondary" : "button-primary"}`}
             type="button"
-            onClick={openStartDialog}
-            disabled={isRunning || isMutating}
+            onClick={startSession}
+            disabled={Boolean(session) || isMutating}
           >
             <span className="button-icon" aria-hidden="true">▶</span>
             启动
           </button>
           <button
+            className={`button ${session ? "button-primary" : "button-secondary"}`}
+            type="button"
+            onClick={togglePause}
+            disabled={!session || isMutating}
+          >
+            {isPaused ? (
+              <span className="button-icon" aria-hidden="true">▶</span>
+            ) : (
+              <span className="button-icon pause-icon" aria-hidden="true" />
+            )}
+            {isPaused ? "继续" : "暂停"}
+          </button>
+          <button
             className="button button-secondary"
             type="button"
             onClick={openEndDialog}
-            disabled={!isRunning}
+            disabled={!session || isMutating}
           >
             <span className="button-icon stop-icon" aria-hidden="true" />
-            记录
+            结束
           </button>
         </div>
       </section>
@@ -824,13 +886,13 @@ export default function HomePage() {
         <span>timeFri · focus quietly</span>
       </footer>
 
-      {phase === "start" && (
+      {phase === "settings" && (
         <div className="dialog-backdrop" role="presentation">
           <section
             className="dialog-card"
             role="dialog"
             aria-modal="true"
-            aria-labelledby="start-dialog-title"
+            aria-labelledby="settings-dialog-title"
           >
             <button
               className="dialog-close"
@@ -840,30 +902,20 @@ export default function HomePage() {
             >
               ×
             </button>
-            <p className="dialog-kicker">新的时间记录</p>
-            <h2 id="start-dialog-title">现在要做什么？</h2>
-            <p className="dialog-copy">为这段时间起一个清楚、简短的名称。</p>
+            <p className="dialog-kicker">下次计时</p>
+            <h2 id="settings-dialog-title">计时设置</h2>
+            <p className="dialog-copy">名称仅用于下一次计时，提醒间隔会自动保存。</p>
 
-            <form onSubmit={confirmStart} noValidate>
-              <label htmlFor="event-name">事件名称</label>
+            <form onSubmit={saveSettings} noValidate>
+              <label htmlFor="event-name">任务名称（选填）</label>
               <input
                 id="event-name"
-                value={eventName}
-                onChange={(event) => {
-                  setEventName(event.target.value);
-                  setEventError("");
-                }}
-                placeholder="例如：准备课程 PPT"
+                name="eventName"
+                defaultValue={eventName}
+                placeholder="专注计时"
                 maxLength={100}
                 autoFocus
-                aria-invalid={Boolean(eventError)}
-                aria-describedby={eventError ? "event-error" : undefined}
               />
-              {eventError && (
-                <p className="field-error" id="event-error" role="alert">
-                  {eventError}
-                </p>
-              )}
               <div className="reminder-field">
                 <label htmlFor="reminder-minutes">提醒时间</label>
                 <div className="reminder-input-row">
@@ -874,11 +926,9 @@ export default function HomePage() {
                     min={MIN_REMINDER_MINUTES}
                     max={MAX_REMINDER_MINUTES}
                     step={1}
-                    value={reminderMinutes}
-                    onChange={(event) => {
-                      setReminderMinutes(event.target.value);
-                      setReminderError("");
-                    }}
+                    name="reminderMinutes"
+                    defaultValue={reminderMinutes}
+                    onChange={() => setReminderError("")}
                     aria-invalid={Boolean(reminderError)}
                     aria-describedby={
                       reminderError ? "reminder-error" : "reminder-hint"
@@ -938,7 +988,7 @@ export default function HomePage() {
                   type="submit"
                   disabled={isMutating}
                 >
-                  确认启动
+                  保存设置
                 </button>
               </div>
             </form>
@@ -1028,7 +1078,7 @@ export default function HomePage() {
                   onClick={saveProgressEntry}
                   disabled={phase !== "end" || isMutating}
                 >
-                  继续
+                  保存记录
                 </button>
                 <button
                   className="button button-secondary"

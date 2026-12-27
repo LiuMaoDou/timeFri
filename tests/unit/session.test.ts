@@ -21,6 +21,8 @@ test("parseStoredSession migrates sessions without entries", () => {
       eventName: "Write plan",
       startAt: 1000,
       reminderMinutes: 25,
+      pausedAt: null,
+      pausedMs: 0,
       entries: [],
       version: 0,
       updatedAt: 1000,
@@ -76,6 +78,8 @@ test("shouldReplaceSession accepts authoritative and newer server state", () => 
     startAt: 1000,
     reminderMinutes: 25,
     entries: ["First"],
+    pausedAt: null,
+    pausedMs: 0,
     version: 2,
     updatedAt: 2000,
   };
