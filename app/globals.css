@@ -1,40 +1,21 @@
-@font-face {
-  font-family: "Anthropic Sans";
-  src: url("/AnthropicSans-Display-Regular-Static.otf") format("opentype");
-  font-display: swap;
-  font-style: normal;
-  font-weight: 400;
-}
-
-@font-face {
-  font-family: "Anthropic Sans";
-  src: url("/AnthropicSans-Display-Bold-Static.otf") format("opentype");
-  font-display: swap;
-  font-style: normal;
-  font-weight: 700;
-}
-
-@font-face {
-  font-family: "FZ LanTingYuan";
-  src: url("/方正兰亭圆_GBK_准.ttf") format("truetype");
-  font-display: swap;
-  font-style: normal;
-  font-weight: 400;
-}
-
 :root {
+  --font-ui: "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  --font-clock: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --size-note: 0.8125rem;
+  --size-label: 0.875rem;
+  --size-body: 1rem;
   --background: #f7f8fb;
-  --surface: rgba(255, 255, 255, 0.88);
+  --surface: rgba(255, 255, 255, 0.97);
   --surface-solid: #ffffff;
   --text: #171821;
-  --muted: #777b8c;
-  --muted-strong: #555a6d;
+  --muted: #565e76;
+  --muted-strong: #464e65;
   --border: rgba(26, 31, 52, 0.1);
-  --accent: #5f63e8;
+  --accent: #5559d9;
   --on-accent: #fff;
-  --accent-dark: #4d51cd;
+  --accent-dark: #4145be;
   --accent-soft: #eeefff;
-  --danger: #c44747;
+  --danger: #ae343b;
   --shadow: 0 30px 90px rgba(54, 57, 94, 0.14);
   --surface-subtle: rgba(255, 255, 255, 0.58);
   --surface-muted: rgba(255, 255, 255, 0.74);
@@ -42,7 +23,7 @@
   --surface-field-focus: #ffffff;
   --surface-border-strong: rgba(255, 255, 255, 0.8);
   --field-border: rgba(25, 28, 50, 0.13);
-  --placeholder: #a4a7b4;
+  --placeholder: #697086;
   --backdrop: rgba(19, 20, 30, 0.28);
   --grid-line: rgba(95, 99, 180, 0.14);
   --ambient-size: clamp(460px, 48vw, 720px);
@@ -54,8 +35,8 @@
   --ambient-left: -180px;
   --running-background: rgba(238, 239, 255, 0.8);
   --running-border: rgba(95, 99, 232, 0.2);
-  --running-text: #4d51cd;
-  --running-dot: #5f63e8;
+  --running-text: #4145be;
+  --running-dot: #5559d9;
   --running-halo: rgba(95, 99, 232, 0.12);
   color-scheme: light;
 }
@@ -65,7 +46,7 @@ html[data-theme="dark"] {
   --surface: rgba(57, 65, 86, 0.96);
   --surface-solid: #394156;
   --text: #f1f2f6;
-  --muted: #bbc3d6;
+  --muted: #c0c9de;
   --muted-strong: #dce1ed;
   --border: rgba(232, 234, 244, 0.12);
   --accent: #b4b6ff;
@@ -80,7 +61,7 @@ html[data-theme="dark"] {
   --surface-field-focus: #2d354a;
   --surface-border-strong: rgba(255, 255, 255, 0.1);
   --field-border: rgba(232, 234, 244, 0.16);
-  --placeholder: #a4adc4;
+  --placeholder: #b5bfd7;
   --backdrop: rgba(3, 4, 7, 0.62);
   --grid-line: rgba(183, 196, 250, 0.15);
   --ambient-size: clamp(460px, 48vw, 720px);
@@ -113,7 +94,7 @@ body {
   min-height: 100vh;
   color: var(--text);
   background: var(--background);
-  font-family: "Anthropic Sans", "FZ LanTingYuan", "Yuanti SC", "Microsoft YaHei", sans-serif;
+  font-family: var(--font-ui);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -131,7 +112,7 @@ button {
   position: relative;
   display: grid;
   min-height: 100dvh;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto 1fr;
   overflow: hidden;
   padding: 28px clamp(22px, 5vw, 64px) 22px;
   isolation: isolate;
@@ -172,8 +153,7 @@ button {
   background: radial-gradient(circle, var(--ambient-two-color), transparent 68%);
 }
 
-.topbar,
-.footer-line {
+.topbar {
   display: flex;
   z-index: 1;
   width: 100%;
@@ -223,7 +203,7 @@ button {
   cursor: pointer;
   color: var(--muted);
   background: transparent;
-  font-size: 15px;
+  font-size: var(--size-body);
   line-height: 1;
   transition: color 160ms ease, background 160ms ease, box-shadow 160ms ease;
 }
@@ -240,7 +220,7 @@ button {
 }
 
 .theme-option:focus-visible {
-  outline: 3px solid rgba(95, 99, 232, 0.22);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -255,7 +235,7 @@ button {
   color: var(--muted-strong);
   background: var(--surface-subtle);
   backdrop-filter: blur(12px);
-  font-size: 13px;
+  font-size: var(--size-label);
   font-weight: 600;
 }
 
@@ -282,7 +262,7 @@ button {
   display: flex;
   width: 100%;
   container-type: inline-size;
-  min-height: 620px;
+  padding-block: 24px 60px;
   margin: 0 auto;
   align-items: center;
   justify-content: center;
@@ -293,19 +273,19 @@ button {
 .date-line {
   margin: 0 0 20px;
   color: var(--muted);
-  font-size: clamp(13px, 1.3vw, 15px);
+  font-size: var(--size-body);
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
 }
 
 .clock {
   margin: 0;
-  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
-  font-size: max(40px, min(22cqw, 26dvh));
+  font-family: var(--font-clock);
+  font-size: clamp(40px, min(21cqw, 25dvh), 260px);
   white-space: nowrap;
   font-weight: 500;
   line-height: 0.92;
-  letter-spacing: -0.075em;
+  letter-spacing: -0.055em;
   font-variant-numeric: tabular-nums;
   text-shadow: 0 12px 40px rgba(32, 35, 64, 0.08);
 }
@@ -322,77 +302,52 @@ button {
 .session-area {
   display: flex;
   width: min(560px, 100%);
-  min-height: 134px;
-  margin-top: clamp(42px, 6vw, 68px);
+  margin-top: clamp(22px, 5dvh, 56px);
   align-items: center;
   justify-content: center;
   flex-direction: column;
-  padding: 24px 34px;
+  padding: 0;
   border: 1px solid transparent;
   border-radius: 24px;
-  transition: 220ms ease;
 }
 
 .session-area.has-session {
+  padding: 18px 24px;
   border-color: rgba(95, 99, 232, 0.12);
   background: var(--surface-subtle);
   box-shadow: 0 18px 55px rgba(50, 54, 92, 0.07);
   backdrop-filter: blur(18px);
 }
 
-.session-label {
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.session-name {
+.running-session-name {
   display: -webkit-box;
-  margin: 9px 0 6px;
+  max-width: 100%;
+  margin: 0 0 20px;
   overflow: hidden;
-  color: var(--text);
-  font-size: clamp(21px, 3vw, 30px);
-  font-weight: 700;
-  line-height: 1.25;
-  letter-spacing: -0.04em;
+  overflow-wrap: anywhere;
+  font-size: clamp(24px, 3.2vw, 42px);
+  font-weight: 600;
+  line-height: 1.3;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
 
-.running-session-name {
-  max-width: 100%;
-  margin: 14px 0 18px;
-  font-size: clamp(30px, 5vw, 56px);
-  line-height: 1.12;
-}
-
-.elapsed {
-  margin: 4px 0 0;
-  color: var(--accent);
-  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  font-variant-numeric: tabular-nums;
-}
-
 .running-elapsed {
   margin: 0;
-  font-size: max(36px, min(19cqw, 20dvh));
+  color: var(--accent);
+  font-family: var(--font-clock);
+  font-size: clamp(36px, min(19cqw, 20dvh), 220px);
   white-space: nowrap;
-  font-weight: 700;
-  line-height: 0.92;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
   letter-spacing: -0.04em;
-  text-shadow: 0 14px 42px rgba(95, 99, 232, 0.24);
 }
 
 .reminder-status {
   display: inline-flex;
-  min-height: 34px;
-  margin: 24px 0 0;
+  min-height: 32px;
+  margin: 18px 0 0;
   align-items: center;
   gap: 8px;
   padding: 0 13px;
@@ -400,66 +355,106 @@ button {
   border-radius: 999px;
   color: var(--running-text);
   background: var(--running-background);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--size-note);
+  font-weight: 600;
 }
 
 .reminder-channels {
   display: flex;
   flex-wrap: wrap;
-  margin-top: 10px;
-  align-items: center;
   justify-content: center;
-  gap: 10px;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
+  margin-top: 8px;
+  gap: 4px 12px;
 }
 
-.browser-reminder-toggle {
-  flex: none;
-  padding: 6px 10px;
-  border: 1px solid var(--running-border);
-  border-radius: 999px;
-  background: var(--running-background);
-  color: var(--running-text);
-  font-size: 12px;
+.reminder-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted-strong);
+  font-size: var(--size-label);
   font-weight: 600;
+  text-align: left;
   cursor: pointer;
 }
 
-.browser-reminder-toggle:hover {
-  border-color: var(--accent);
+.reminder-switch:hover:not(:disabled) {
+  background: var(--accent-soft);
 }
 
-.notification-setting .browser-reminder-hint {
-  color: var(--muted-strong);
-  font-size: 12px;
+.reminder-switch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.reminder-switch:disabled {
+  cursor: not-allowed;
+}
+
+.reminder-switch:disabled .switch-track {
+  opacity: 0.55;
+}
+
+.switch-track {
+  flex: none;
+  width: 34px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--muted);
+  color: var(--surface-solid);
+  transition: background 150ms ease;
+}
+
+.switch-track::before {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: currentColor;
+  content: "";
+  transition: transform 150ms ease;
+}
+
+.reminder-switch[aria-checked="true"] .switch-track {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.reminder-switch[aria-checked="true"] .switch-track::before {
+  transform: translateX(14px);
+}
+
+.reminder-channels small {
+  display: none;
 }
 
 .session-date-line {
-  margin: 0 0 8px;
-}
-
-.session-area.has-session .session-label {
-  margin-bottom: 16px;
+  margin: 0 0 10px;
+  font-size: var(--size-label);
+  font-weight: 400;
 }
 
 .session-clock {
   color: var(--text);
-  font-size: clamp(32px, min(12cqw, 8dvh), 66px);
+  font-size: clamp(28px, min(11cqw, 6dvh), 52px);
+  letter-spacing: -0.03em;
   line-height: 1;
 }
 
 .session-area.has-session + .controls {
-  margin-top: clamp(44px, 6vw, 64px);
+  margin-top: clamp(24px, 4dvh, 42px);
 }
 
 .entry-count {
   margin: 9px 0 0;
   color: var(--muted-strong);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--size-note);
+  font-weight: 600;
 }
 
 .idle-copy {
@@ -469,7 +464,7 @@ button {
   white-space: nowrap;
   text-overflow: ellipsis;
   color: var(--muted-strong);
-  font-size: 16px;
+  font-size: var(--size-body);
   line-height: 1.75;
 }
 
@@ -483,9 +478,17 @@ button {
   border-radius: 10px;
   background: transparent;
   color: var(--accent-dark);
-  font-size: 14px;
+  font-size: var(--size-label);
   font-weight: 600;
   cursor: pointer;
+}
+
+.idle-interval {
+  margin-left: 6px;
+  padding-left: 12px;
+  border-left: 1px solid var(--field-border);
+  color: var(--muted-strong);
+  font-weight: 400;
 }
 
 .timer-settings:hover {
@@ -510,8 +513,8 @@ button {
   border: 1px solid transparent;
   border-radius: 15px;
   cursor: pointer;
-  font-size: 15px;
-  font-weight: 700;
+  font-size: var(--size-body);
+  font-weight: 600;
   transition:
     transform 160ms ease,
     box-shadow 160ms ease,
@@ -532,7 +535,7 @@ button {
 .dialog-close:focus-visible,
 input:focus-visible,
 textarea:focus-visible {
-  outline: 3px solid rgba(95, 99, 232, 0.22);
+  outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
 
@@ -579,7 +582,12 @@ textarea:focus-visible {
   width: 20px;
   height: 20px;
   place-items: center;
-  font-size: 10px;
+}
+
+.play-icon::before {
+  border-block: 6px solid transparent;
+  border-left: 10px solid currentColor;
+  content: "";
 }
 
 .pause-icon::before {
@@ -599,12 +607,6 @@ textarea:focus-visible {
   content: "";
 }
 
-.footer-line {
-  color: var(--muted);
-  font-size: 12px;
-  letter-spacing: 0.035em;
-}
-
 .dialog-backdrop {
   position: fixed;
   z-index: 20;
@@ -621,7 +623,7 @@ textarea:focus-visible {
 .dialog-card {
   position: relative;
   width: min(460px, 100%);
-  padding: 38px;
+  padding: 32px;
   border: 1px solid var(--surface-border-strong);
   border-radius: 28px;
   background: var(--surface);
@@ -662,36 +664,36 @@ textarea:focus-visible {
 .dialog-kicker {
   margin: 0 0 10px;
   color: var(--accent);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--size-note);
+  font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 
 .dialog-card h2 {
   margin: 0;
-  font-size: clamp(28px, 5vw, 38px);
-  line-height: 1.18;
-  letter-spacing: -0.055em;
+  font-size: clamp(22px, 3vw, 28px);
+  font-weight: 600;
+  line-height: 1.3;
 }
 
 .dialog-copy {
   margin: 14px 0 28px;
   color: var(--muted-strong);
-  font-size: 15px;
+  font-size: var(--size-body);
   line-height: 1.7;
 }
 
 .dialog-card form {
-  margin-top: 28px;
+  margin-top: 22px;
 }
 
 .dialog-card label {
   display: block;
   margin-bottom: 9px;
   color: var(--muted-strong);
-  font-size: 13px;
-  font-weight: 700;
+  font-size: var(--size-label);
+  font-weight: 600;
 }
 
 .dialog-card input,
@@ -706,7 +708,7 @@ textarea:focus-visible {
 }
 
 .dialog-card input {
-  height: 55px;
+  height: 48px;
   padding: 0 17px;
 }
 
@@ -743,7 +745,7 @@ textarea:focus-visible {
 .field-error {
   margin: 9px 2px 0;
   color: var(--danger);
-  font-size: 13px;
+  font-size: var(--size-label);
   font-weight: 600;
 }
 
@@ -764,60 +766,48 @@ textarea:focus-visible {
 
 .reminder-unit {
   color: var(--muted-strong);
-  font-size: 14px;
-  font-weight: 700;
+  font-size: var(--size-label);
+  font-weight: 600;
 }
 
 .reminder-hint {
   margin: 8px 2px 0;
-  color: var(--muted);
-  font-size: 12px;
+  color: var(--muted-strong);
+  font-size: var(--size-note);
 }
 
-.notification-setting {
-  display: flex;
-  min-height: 74px;
-  margin-top: 18px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  padding: 14px 15px;
-  border: 1px solid var(--border);
-  border-radius: 15px;
-  background: var(--surface-subtle);
-}
-
-.notification-setting-copy {
+.notification-settings {
   min-width: 0;
+  margin: 20px 0 0;
+  padding: 0;
+  border: 0;
 }
 
-.notification-setting-title {
-  margin: 0 0 5px;
+.notification-settings legend {
+  margin-bottom: 6px;
+  padding: 0;
+  color: var(--muted-strong);
+  font-size: var(--size-label);
+  font-weight: 600;
+}
+
+.notification-settings .reminder-switch {
+  display: flex;
+  width: 100%;
+  padding: 10px 12px;
   color: var(--text);
-  font-size: 13px;
-  font-weight: 700;
 }
 
-.notification-setting-copy > p:last-child {
-  margin: 0;
-  color: var(--muted);
-  font-size: 11px;
+.switch-copy small {
+  margin-top: 4px;
+  color: var(--muted-strong);
+  font-size: var(--size-note);
+  font-weight: 400;
   line-height: 1.5;
 }
 
-.notification-permission-status {
-  flex: 0 0 auto;
-  padding: 5px 9px;
-  border-radius: 999px;
-  color: var(--muted-strong);
-  background: var(--surface-muted);
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.notification-permission-status.is-granted {
-  color: var(--running-text);
-  background: var(--running-background);
+.notification-settings small {
+  display: block;
 }
 
 .field-meta {
@@ -825,18 +815,18 @@ textarea:focus-visible {
   margin-top: 9px;
   justify-content: space-between;
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--size-note);
 }
 
 .dialog-actions {
   display: grid;
-  margin-top: 28px;
+  margin-top: 22px;
   grid-template-columns: 0.86fr 1.4fr;
   gap: 12px;
 }
 
 .dialog-actions-three {
-  grid-template-columns: 0.9fr 0.9fr 1.35fr;
+  grid-template-columns: 1fr 0.8fr 1.6fr;
 }
 
 .dialog-actions-three .button {
@@ -845,7 +835,7 @@ textarea:focus-visible {
 
 .session-summary {
   display: flex;
-  margin-top: 28px;
+  margin-top: 22px;
   align-items: center;
   justify-content: space-between;
   gap: 18px;
@@ -857,8 +847,8 @@ textarea:focus-visible {
 
 .session-summary span {
   overflow: hidden;
-  font-size: 14px;
-  font-weight: 700;
+  font-size: var(--size-label);
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -866,8 +856,8 @@ textarea:focus-visible {
 .session-summary strong {
   flex: 0 0 auto;
   color: var(--accent-dark);
-  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
-  font-size: 13px;
+  font-family: var(--font-clock);
+  font-size: var(--size-label);
   font-variant-numeric: tabular-nums;
 }
 
@@ -878,8 +868,8 @@ textarea:focus-visible {
 .entry-history-title {
   margin: 0 0 9px;
   color: var(--muted-strong);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--size-note);
+  font-weight: 600;
 }
 
 .entry-history-list {
@@ -898,7 +888,7 @@ textarea:focus-visible {
   border-radius: 12px;
   color: var(--text);
   background: var(--surface-subtle);
-  font-size: 13px;
+  font-size: var(--size-label);
   line-height: 1.65;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -915,21 +905,22 @@ textarea:focus-visible {
 
 .toast {
   position: fixed;
-  z-index: 30;
+  z-index: 45;
   left: 50%;
-  bottom: 30px;
+  bottom: 18px;
+  max-width: calc(100% - 32px);
+  width: max-content;
   display: inline-flex;
   min-height: 48px;
   align-items: center;
-  gap: 10px;
   padding: 0 18px;
   border: 1px solid rgba(95, 99, 232, 0.16);
   border-radius: 14px;
   color: var(--accent-dark);
   background: var(--surface);
   box-shadow: 0 18px 50px rgba(48, 52, 90, 0.18);
-  font-size: 14px;
-  font-weight: 700;
+  font-size: var(--size-label);
+  font-weight: 600;
   opacity: 0;
   pointer-events: none;
   transform: translate(-50%, 20px);
@@ -967,17 +958,6 @@ textarea:focus-visible {
   width: 100%;
 }
 
-.toast span {
-  display: grid;
-  width: 23px;
-  height: 23px;
-  border-radius: 50%;
-  place-items: center;
-  color: var(--on-accent);
-  background: var(--accent);
-  font-size: 12px;
-}
-
 .toast.is-visible {
   opacity: 1;
   transform: translate(-50%, 0);
@@ -1010,7 +990,7 @@ textarea:focus-visible {
 
 @media (max-height: 760px) {
   .clock-stage {
-    min-height: 540px;
+    padding-block: 12px 30px;
   }
 
   .session-area {
@@ -1031,45 +1011,38 @@ textarea:focus-visible {
   }
 
   .topbar {
-    align-items: flex-start;
+    align-items: center;
     gap: 12px;
-  }
-
-  .brand {
-    padding-top: 7px;
   }
 
   .topbar-actions {
     min-width: 0;
-    align-items: flex-end;
-    flex-direction: column-reverse;
+    align-items: center;
     gap: 6px;
   }
 
   .status-dot {
     min-height: 28px;
     padding: 0 10px;
-    font-size: 12px;
+    font-size: var(--size-note);
   }
 
   .clock-stage {
-    min-height: min(570px, calc(100dvh - 130px));
-    padding: 32px 0;
+    padding-block: 18px 38px;
   }
 
   .running-session-name {
     margin-bottom: 18px;
-    font-size: clamp(28px, 8vw, 42px);
+    font-size: clamp(22px, 6vw, 28px);
   }
 
   .session-area.has-session + .controls {
-    margin-top: 48px;
+    margin-top: 28px;
   }
 
-  .session-area {
-    min-height: 126px;
-    margin-top: 40px;
-    padding: 22px 16px;
+  .session-area.has-session {
+    margin-top: 26px;
+    padding: 16px;
   }
 
   .controls {
@@ -1085,21 +1058,9 @@ textarea:focus-visible {
 
   .button {
     width: 100%;
-    min-height: 54px;
+    min-height: 48px;
     padding: 0 14px;
     border-radius: 14px;
-  }
-
-  .footer-line {
-    align-items: flex-start;
-    justify-content: center;
-    flex-direction: column;
-    gap: 4px;
-    text-align: left;
-  }
-
-  .footer-line span:first-child {
-    display: inline;
   }
 
   .dialog-backdrop {
@@ -1126,12 +1087,6 @@ textarea:focus-visible {
 
   .dialog-actions {
     grid-template-columns: 1fr;
-  }
-
-  .notification-setting {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 12px;
   }
 
   .dialog-actions .button-primary {
@@ -1161,6 +1116,38 @@ textarea:focus-visible {
   }
 }
 
+/* Keep reminder switches and timer controls together on short screens. */
+@media (max-height: 840px) {
+  .session-area.has-session {
+    margin-top: 26px;
+    padding-block: 16px;
+  }
+
+  .session-area.has-session + .controls {
+    margin-top: 22px;
+  }
+}
+
+@media (max-height: 680px) {
+  .clock-stage:has(.running-session-hero) {
+    padding-block: 12px;
+  }
+
+  .running-session-hero .reminder-status {
+    margin-top: 14px;
+  }
+
+  .session-area.has-session {
+    margin-top: 14px;
+    min-height: auto;
+    padding-block: 12px;
+  }
+
+  .session-area.has-session + .controls {
+    margin-top: 16px;
+  }
+}
+
 @media (max-width: 360px) {
   .theme-switcher {
     grid-template-columns: repeat(3, 30px);
@@ -1171,8 +1158,55 @@ textarea:focus-visible {
     height: 30px;
   }
 
-  .date-line {
-    font-size: 12px;
+  .status-dot {
+    padding: 0 7px;
+    gap: 6px;
+  }
+
+  .reminder-switch {
+    gap: 6px;
+    padding-inline: 4px;
+  }
+}
+
+@media (max-height: 500px) and (min-width: 641px) {
+  .app-shell {
+    padding-block: 12px;
+  }
+
+  .clock-stage {
+    padding-block: 8px;
+  }
+
+  .clock-stage:has(.running-session-hero) {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr;
+    gap: 8px 20px;
+    align-content: center;
+  }
+
+  .running-session-name {
+    margin-bottom: 6px;
+    font-size: 22px;
+  }
+
+  .running-elapsed {
+    font-size: min(10cqw, 16dvh);
+  }
+
+  .session-area.has-session {
+    margin: 0;
+    padding-inline: 8px;
+  }
+
+  .session-area.has-session + .controls {
+    grid-column: 1 / -1;
+    justify-self: center;
+    margin-top: 4px;
+  }
+
+  .session-area:not(.has-session), .controls {
+    margin-top: 10px;
   }
 }
 

@@ -6,12 +6,12 @@ import { createSessionStore } from "../../lib/session-store.ts";
 
 test("GET /api/session returns null before a session starts", async () => {
   const store = createSessionStore(":memory:");
-  const handlers = createSessionHandlers(store);
+  const handlers = createSessionHandlers(store, Date.now, false);
 
   const response = await handlers.GET();
 
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { ok: true, session: null });
+  assert.deepEqual(await response.json(), { ok: true, session: null, wechatReminderEnabled: null });
   store.close();
 });
 
@@ -187,5 +187,16 @@ test("PATCH /api/session pauses and resumes using server time and the current ve
   assert.equal(resumed.status, 200);
   assert.equal((await resumed.json()).session.pausedMs, 4000);
   assert.equal(store.get()?.pausedAt, null);
+  store.close();
+});
+
+test("session sync includes the shared preference even when the timer has not changed", async () => {
+  const store = createSessionStore(":memory:");
+  const handlers = createSessionHandlers(store, Date.now, true);
+  const before = await handlers.GET();
+  assert.equal((await before.json()).wechatReminderEnabled, true);
+  store.setWeChatReminderEnabled(false);
+  const after = await handlers.GET();
+  assert.equal((await after.json()).wechatReminderEnabled, false);
   store.close();
 });

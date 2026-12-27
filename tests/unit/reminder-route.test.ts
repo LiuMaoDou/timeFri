@@ -58,6 +58,7 @@ test("GET and POST /api/reminder report a missing Xtuis configuration", async ()
   assert.deepEqual(await statusResponse.json(), {
     ok: true,
     wechatNotificationConfigured: false,
+    wechatReminderEnabled: null,
   });
   assert.equal(sendResponse.status, 503);
   assert.equal((await sendResponse.json()).code, "NOT_CONFIGURED");
@@ -113,5 +114,43 @@ test("reminders stop during breaks and resume with the remaining time", async ()
   now += 15_000;
   assert.equal((await send()).status, 200);
   assert.equal(deliveries, 1);
+  store.close();
+});
+
+function preferenceRequest(enabled: unknown) {
+  return new Request("http://localhost/api/reminder", {
+    method: "PATCH",
+    body: JSON.stringify({ enabled }),
+  });
+}
+
+test("a shared switch blocks stale tabs and allows later WeChat reminders", async () => {
+  const store = createSessionStore(":memory:");
+  store.create({ id: "s", eventName: "Read", startAt: 0, reminderMinutes: 1 });
+  let sent = 0;
+  const handlers = createReminderHandlers(store, async () => { sent += 1; }, () => 60_000);
+  const send = () => handlers.POST(new Request("http://localhost/api/reminder", {
+    method: "POST",
+    body: JSON.stringify({ sessionId: "s", interval: 1 }),
+  }));
+
+  assert.equal((await (await handlers.GET()).json()).wechatReminderEnabled, true);
+  assert.equal((await handlers.PATCH(preferenceRequest("false"))).status, 400);
+  assert.equal((await handlers.PATCH(preferenceRequest(false))).status, 200);
+  assert.equal((await (await handlers.GET()).json()).wechatReminderEnabled, false);
+  assert.equal((await (await send()).json()).disabled, true);
+  assert.equal(sent, 0);
+  assert.equal((await handlers.PATCH(preferenceRequest(true))).status, 200);
+  assert.equal((await (await send()).json()).delivered, true);
+  assert.equal(sent, 1);
+  store.close();
+});
+
+test("an unconfigured server cannot enable delivery", async () => {
+  const store = createSessionStore(":memory:");
+  store.setWeChatReminderEnabled(false);
+  const handlers = createReminderHandlers(store, null);
+  assert.equal((await handlers.PATCH(preferenceRequest(true))).status, 503);
+  assert.equal(store.isWeChatReminderEnabled(), false);
   store.close();
 });

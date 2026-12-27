@@ -44,6 +44,8 @@ export class SessionChangedError extends Error {
 
 export type SessionStore = {
   get(): StoredSession | null;
+  isWeChatReminderEnabled(): boolean;
+  setWeChatReminderEnabled(enabled: boolean): void;
   create(input: CreateSessionInput): StoredSession;
   append(sessionId: string, content: string, now?: number): StoredSession;
   setPaused(sessionId: string, paused: boolean, version: number, now: number): StoredSession;
@@ -62,6 +64,11 @@ export function createSessionStore(databasePath: string): SessionStore {
 
   database.pragma("foreign_keys = ON");
   database.exec(`
+    CREATE TABLE IF NOT EXISTS reminder_preferences (
+      singleton_key INTEGER PRIMARY KEY CHECK (singleton_key = 1),
+      wechat_enabled INTEGER NOT NULL CHECK (wechat_enabled IN (0, 1))
+    );
+
     CREATE TABLE IF NOT EXISTS active_session (
       singleton_key INTEGER PRIMARY KEY CHECK (singleton_key = 1),
       id TEXT NOT NULL UNIQUE,
@@ -100,6 +107,16 @@ export function createSessionStore(databasePath: string): SessionStore {
   if (!activeSessionColumns.some((column) => column.name === "paused_ms")) {
     database.exec("ALTER TABLE active_session ADD COLUMN paused_ms INTEGER NOT NULL DEFAULT 0");
   }
+
+  // A missing preference keeps existing installations opted in to configured WeChat reminders.
+  const readPreference = database.prepare<[], { wechat_enabled: number }>(
+    "SELECT wechat_enabled FROM reminder_preferences WHERE singleton_key = 1",
+  );
+  const writePreference = database.prepare(`
+    INSERT INTO reminder_preferences (singleton_key, wechat_enabled)
+    VALUES (1, ?)
+    ON CONFLICT(singleton_key) DO UPDATE SET wechat_enabled = excluded.wechat_enabled
+  `);
 
   const selectSession = database.prepare<[], SessionRow>(`
     SELECT id, event_name, start_at, paused_at, paused_ms, reminder_minutes, version, updated_at
@@ -234,6 +251,10 @@ export function createSessionStore(databasePath: string): SessionStore {
 
   return {
     get,
+    isWeChatReminderEnabled: () => readPreference.get()?.wechat_enabled !== 0,
+    setWeChatReminderEnabled(enabled) {
+      writePreference.run(enabled ? 1 : 0);
+    },
     create,
     append,
     setPaused: setPaused.immediate,

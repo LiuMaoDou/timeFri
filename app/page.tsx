@@ -54,8 +54,6 @@ const REMINDER_MARKER_KEY = "timeFri.reminderFired.v1";
 
 type ReminderNotice = {
   sessionId: string;
-  eventName: string;
-  minutes: number;
   interval: number;
 };
 
@@ -64,9 +62,9 @@ const themeOptions: Array<{
   label: string;
   icon: string;
 }> = [
-  { value: "light", label: "浅色主题", icon: "☀" },
-  { value: "dark", label: "深色主题", icon: "☾" },
-  { value: "system", label: "跟随系统主题", icon: "▣" },
+  { value: "light", label: "浅色主题", icon: "M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0" },
+  { value: "dark", label: "深色主题", icon: "M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z" },
+  { value: "system", label: "跟随系统主题", icon: "M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM12 17v3m-4 0h8" },
 ];
 
 function formatElapsed(milliseconds: number): string {
@@ -117,6 +115,35 @@ async function sendWeChatReminder(
   }
 }
 
+function ReminderSwitch({
+  label, checked, disabled, detail, onToggle,
+}: {
+  label: string;
+  checked: boolean;
+  disabled: boolean;
+  detail: string;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      className="reminder-switch"
+      aria-label={label}
+      aria-checked={checked}
+      disabled={disabled}
+      onClick={onToggle}
+      title={detail}
+    >
+      <span className="switch-copy">
+        <span>{label}</span>
+        <small>{detail}</small>
+      </span>
+      <span className="switch-track" aria-hidden="true" />
+    </button>
+  );
+}
+
 export default function HomePage() {
   const [now, setNow] = useState<Date | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
@@ -145,8 +172,10 @@ export default function HomePage() {
     useState<BrowserReminderState | null>(null);
   const [requestingPermission, setRequestingPermission] = useState(false);
   const [reminderRevision, setReminderRevision] = useState(0);
-  const [weChatNotificationConfigured, setWeChatNotificationConfigured] =
-    useState<boolean | null>(null);
+  // undefined = initial sync, null = server has no WeChat configuration.
+  const [weChatEnabled, setWeChatEnabled] = useState<boolean | null>();
+  const [savingWeChat, setSavingWeChat] = useState(false);
+  const weChatRevision = useRef(0);
   const [showToast, setShowToast] = useState(false);
   const [toastMessage, setToastMessage] = useState("");
   const [isMutating, setIsMutating] = useState(false);
@@ -187,43 +216,29 @@ export default function HomePage() {
   useEffect(() => {
     let isActive = true;
 
-    async function checkWeChatNotificationConfiguration() {
-      try {
-        const response = await fetch("/api/reminder", { cache: "no-store" });
-        const body = (await response.json()) as {
-          wechatNotificationConfigured?: unknown;
-        };
-        if (isActive) {
-          setWeChatNotificationConfigured(
-            response.ok && body.wechatNotificationConfigured === true,
-          );
-        }
-      } catch {
-        if (isActive) setWeChatNotificationConfigured(false);
-      }
-    }
-
-    void checkWeChatNotificationConfiguration();
-    return () => {
-      isActive = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    let isActive = true;
-
     async function synchronizeSession() {
       if (mutationInFlightRef.current) return;
 
+      const revision = weChatRevision.current;
       try {
         const response = await fetch("/api/session", { cache: "no-store" });
         if (!response.ok) return;
 
-        const body = (await response.json()) as { session?: unknown };
+        const body = (await response.json()) as {
+          session?: unknown;
+          wechatReminderEnabled?: unknown;
+        };
         const incoming =
           body.session === null ? null : parseStoredSession(body.session);
         if (body.session !== null && !incoming) return;
         if (!isActive || mutationInFlightRef.current) return;
+
+        // The shared switch can change without a session version change.
+        const enabled = body.wechatReminderEnabled;
+        if (revision === weChatRevision.current &&
+            (typeof enabled === "boolean" || enabled === null)) {
+          setWeChatEnabled(enabled);
+        }
 
         try {
           window.localStorage.removeItem(STORAGE_KEY);
@@ -287,7 +302,6 @@ export default function HomePage() {
   const isPaused = session?.pausedAt != null;
   const activeSessionStartAt =
     session && !isPaused ? getTimerStartAt(session) : null;
-  const activeSessionName = session?.eventName ?? "";
   const activeSessionReminderMinutes = session?.reminderMinutes ?? null;
   const visibleReminderNotice =
     !isPaused && reminderNotice?.sessionId === activeSessionId
@@ -392,20 +406,16 @@ export default function HomePage() {
 
         setReminderNotice({
           sessionId: activeSessionId,
-          eventName: activeSessionName,
-          minutes,
           interval: firedInterval,
         });
         void showBrowserReminder(nextMarker, stillCurrent).catch(() => {
           setBrowserReminder(browserReminderState());
           displayToast("浏览器通知发送失败，已显示页面提醒");
         });
-        if (weChatNotificationConfigured !== false) {
+        if (weChatEnabled) {
           void sendWeChatReminder(activeSessionId, firedInterval).then(
             (delivered) => {
-              if (!delivered && weChatNotificationConfigured) {
-                displayToast("微信提醒发送失败，已显示页面提醒");
-              }
+              if (!delivered) displayToast("微信提醒发送失败，已显示页面提醒");
             },
           );
         }
@@ -431,11 +441,10 @@ export default function HomePage() {
     };
   }, [
     activeSessionId,
-    activeSessionName,
     activeSessionReminderMinutes,
     activeSessionStartAt,
     reminderRevision,
-    weChatNotificationConfigured,
+    weChatEnabled,
   ]);
 
   useEffect(() => {
@@ -586,6 +595,7 @@ export default function HomePage() {
   }
 
   function openEndDialog() {
+    setShowToast(false);
     setSummary("");
     setSummaryError("");
     setPhase("end");
@@ -814,29 +824,59 @@ export default function HomePage() {
     }
   }
 
+  async function toggleWeChatReminder() {
+    if (typeof weChatEnabled !== "boolean" || savingWeChat) return;
+    weChatRevision.current += 1;
+    setSavingWeChat(true);
+    try {
+      const response = await fetch("/api/reminder", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: !weChatEnabled }),
+      });
+      const body = (await response.json()) as { wechatReminderEnabled?: unknown };
+      if (!response.ok || typeof body.wechatReminderEnabled !== "boolean") {
+        throw new Error("Could not update WeChat reminders");
+      }
+      setWeChatEnabled(body.wechatReminderEnabled);
+    } catch {
+      displayToast("微信提醒设置未能保存，请稍后重试");
+    } finally {
+      weChatRevision.current += 1;
+      setSavingWeChat(false);
+    }
+  }
+
   const isRunning = Boolean(session) && !isPaused;
-  const browserReminderControl = browserReminder === "unsupported" ? (
-    <span className="browser-reminder-hint">
-      当前环境不支持通知，请使用支持通知的浏览器并通过 HTTPS 访问
-    </span>
-  ) : browserReminder === "denied" ? (
-    <span className="browser-reminder-hint">
-      通知已被阻止，请在浏览器的网站设置中允许通知
-    </span>
-  ) : (
-    <button
-      type="button"
-      className="browser-reminder-toggle"
-      disabled={browserReminder === null || requestingPermission}
-      aria-pressed={browserReminder === "enabled"}
-      onClick={toggleBrowserReminder}
-    >
-      {requestingPermission
-        ? "等待授权…"
-        : browserReminder === "enabled"
-          ? "浏览器提醒已开启 · 关闭"
-          : "开启浏览器提醒"}
-    </button>
+  const showEndDialog = Boolean(session) &&
+    (phase === "end" || phase === "ending" || phase === "saving");
+  const dialogOpen = phase === "settings" || showEndDialog || Boolean(visibleReminderNotice);
+  const browserBlocked = browserReminder === "denied" || browserReminder === "unsupported";
+  const browserDetail = browserReminder === "denied"
+    ? "已被阻止，请在浏览器的网站设置中允许通知"
+    : browserReminder === "unsupported"
+      ? "当前环境不支持通知，请使用支持通知的浏览器并通过 HTTPS 访问"
+      : requestingPermission ? "等待浏览器授权…" : "仅此浏览器，需保持页面打开";
+  const weChatDetail = weChatEnabled === null
+    ? "服务器未配置微信提醒"
+    : weChatEnabled === undefined ? "正在同步…" : "所有设备同步";
+  const reminderSwitches = (
+    <>
+      <ReminderSwitch
+        label="浏览器提醒"
+        checked={browserReminder === "enabled"}
+        disabled={!browserReminder || browserBlocked || requestingPermission}
+        detail={browserDetail}
+        onToggle={toggleBrowserReminder}
+      />
+      <ReminderSwitch
+        label="微信提醒"
+        checked={weChatEnabled === true}
+        disabled={typeof weChatEnabled !== "boolean" || savingWeChat}
+        detail={savingWeChat ? "正在保存…" : weChatDetail}
+        onToggle={toggleWeChatReminder}
+      />
+    </>
   );
 
   return (
@@ -844,7 +884,7 @@ export default function HomePage() {
       <div className="ambient ambient-one" aria-hidden="true" />
       <div className="ambient ambient-two" aria-hidden="true" />
 
-      <header className="topbar">
+      <header className="topbar" inert={dialogOpen}>
         <a className="brand" href="#" aria-label="timeFri 首页">
           time<span>Fri</span>
         </a>
@@ -860,7 +900,11 @@ export default function HomePage() {
                 aria-pressed={themePreference === option.value}
                 onClick={() => selectTheme(option.value)}
               >
-                <span aria-hidden="true">{option.icon}</span>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"
+                  strokeLinejoin="round" aria-hidden="true">
+                  <path d={option.icon} />
+                </svg>
               </button>
             ))}
           </div>
@@ -871,28 +915,23 @@ export default function HomePage() {
         </div>
       </header>
 
-      <section className="clock-stage" aria-label="时间记录器">
+      <section className="clock-stage" aria-label="时间记录器" inert={dialogOpen}>
         {session ? (
           <div className="running-session-hero">
-            <p className="session-label">当前任务</p>
-            <h1 className="session-name running-session-name" title={session.eventName}>
+            <h1 className="running-session-name" title={session.eventName}>
               {session.eventName}
             </h1>
-            <p className="elapsed running-elapsed" aria-label={`已经持续 ${elapsed}`}>
+            <p className="running-elapsed" aria-label={`已经持续 ${elapsed}`}>
               {elapsed}
             </p>
             <p className="reminder-status">
-              <span aria-hidden="true">◷</span>
-              {isPaused ? "提醒已暂停" : `每 ${session.reminderMinutes} 分钟提醒一次`}
+              {isPaused ? "提醒已暂停" : `每 ${session.reminderMinutes} 分钟提醒`}
             </p>
-            <div className="reminder-channels" aria-live="polite">
-              {browserReminderControl}
-              {isPaused ? (
-                <span>继续后按剩余时间提醒</span>
-              ) : weChatNotificationConfigured && (
-                <span>微信提醒已开启</span>
-              )}
+            <div className="reminder-channels" role="group" aria-label="提醒方式">
+              {reminderSwitches}
             </div>
+            {browserBlocked && <p className="reminder-hint">{browserDetail}</p>}
+            {weChatEnabled === null && <p className="reminder-hint">{weChatDetail}</p>}
           </div>
         ) : (
           <>
@@ -907,7 +946,6 @@ export default function HomePage() {
           {session ? (
             <>
               <p className="date-line session-date-line">{dateText}</p>
-              <p className="session-label">当前时间</p>
               <p className="clock session-clock" aria-label={`当前时间 ${clockText}`}>
                 {clockText}
               </p>
@@ -917,12 +955,14 @@ export default function HomePage() {
             </>
           ) : (
             <>
-              <p className="idle-copy">{eventName || "准备好开始一段专注时间"}</p>
+              {eventName && <p className="idle-copy">{eventName}</p>}
               <button
                 type="button"
+                aria-label="计时设置"
                 className="timer-settings"
                 disabled={isMutating}
                 onClick={() => {
+                  setShowToast(false);
                   setReminderError("");
                   setPhase("settings");
                 }}
@@ -934,6 +974,7 @@ export default function HomePage() {
                   <circle cx="14" cy="17" r="3" />
                 </svg>
                 计时设置
+                {now && <span className="idle-interval">每 {reminderMinutes} 分钟提醒</span>}
               </button>
             </>
           )}
@@ -946,7 +987,7 @@ export default function HomePage() {
             onClick={startSession}
             disabled={Boolean(session) || isMutating}
           >
-            <span className="button-icon" aria-hidden="true">▶</span>
+            <span className="button-icon play-icon" aria-hidden="true" />
             启动
           </button>
           <button
@@ -956,7 +997,7 @@ export default function HomePage() {
             disabled={!session || isMutating}
           >
             {isPaused ? (
-              <span className="button-icon" aria-hidden="true">▶</span>
+              <span className="button-icon play-icon" aria-hidden="true" />
             ) : (
               <span className="button-icon pause-icon" aria-hidden="true" />
             )}
@@ -974,11 +1015,6 @@ export default function HomePage() {
         </div>
       </section>
 
-      <footer className="footer-line">
-        <span>时间会过去，记录会留下。</span>
-        <span>timeFri · focus quietly</span>
-      </footer>
-
       {phase === "settings" && (
         <div className="dialog-backdrop" role="presentation">
           <section
@@ -995,12 +1031,10 @@ export default function HomePage() {
             >
               ×
             </button>
-            <p className="dialog-kicker">下次计时</p>
             <h2 id="settings-dialog-title">计时设置</h2>
-            <p className="dialog-copy">名称仅用于下一次计时，提醒间隔会自动保存。</p>
 
             <form onSubmit={saveSettings} noValidate>
-              <label htmlFor="event-name">任务名称（选填）</label>
+              <label htmlFor="event-name">下次任务（选填）</label>
               <input
                 id="event-name"
                 name="eventName"
@@ -1010,7 +1044,7 @@ export default function HomePage() {
                 autoFocus
               />
               <div className="reminder-field">
-                <label htmlFor="reminder-minutes">提醒时间</label>
+                <label htmlFor="reminder-minutes">提醒间隔</label>
                 <div className="reminder-input-row">
                   <input
                     id="reminder-minutes"
@@ -1023,58 +1057,21 @@ export default function HomePage() {
                     defaultValue={reminderMinutes}
                     onChange={() => setReminderError("")}
                     aria-invalid={Boolean(reminderError)}
-                    aria-describedby={
-                      reminderError ? "reminder-error" : "reminder-hint"
-                    }
+                    aria-describedby={reminderError ? "reminder-error" : undefined}
                   />
-                  <span className="reminder-unit">分钟后</span>
+                  <span className="reminder-unit">分钟</span>
                 </div>
-                <p className="reminder-hint" id="reminder-hint">
-                  启动后按此间隔持续弹窗提醒，计时会继续
-                </p>
                 {reminderError && (
                   <p className="field-error" id="reminder-error" role="alert">
                     {reminderError}
                   </p>
                 )}
               </div>
-              <section className="notification-setting" aria-label="浏览器提醒">
-                <div className="notification-setting-copy">
-                  <p className="notification-setting-title">浏览器提醒</p>
-                  <p>保持页面打开，切换标签页后也能收到提醒。</p>
-                </div>
-                {browserReminderControl}
-              </section>
-              <section
-                className="notification-setting"
-                aria-labelledby="notification-setting-title"
-              >
-                <div className="notification-setting-copy">
-                  <p
-                    className="notification-setting-title"
-                    id="notification-setting-title"
-                  >
-                    微信提醒
-                  </p>
-                  <p>
-                    {weChatNotificationConfigured === true &&
-                      "已配置虾推啥，每个间隔会发送微信通知。"}
-                    {weChatNotificationConfigured === null &&
-                      "正在检查虾推啥配置。"}
-                    {weChatNotificationConfigured === false &&
-                      "微信未配置，不影响页面和浏览器提醒。"}
-                  </p>
-                </div>
-                <span
-                  className={`notification-permission-status ${
-                    weChatNotificationConfigured ? "is-granted" : ""
-                  }`}
-                >
-                  {weChatNotificationConfigured === true && "已开启"}
-                  {weChatNotificationConfigured === null && "检查中"}
-                  {weChatNotificationConfigured === false && "未配置"}
-                </span>
-              </section>
+              <fieldset className="notification-settings">
+                <legend>提醒方式</legend>
+                {reminderSwitches}
+                <p className="reminder-hint">开关即时生效。页面弹窗始终保留。</p>
+              </fieldset>
               <div className="dialog-actions">
                 <button
                   className="button button-ghost"
@@ -1096,9 +1093,8 @@ export default function HomePage() {
         </div>
       )}
 
-      {(phase === "end" || phase === "ending" || phase === "saving") &&
-        session && (
-        <div className="dialog-backdrop" role="presentation">
+      {showEndDialog && session && (
+        <div className="dialog-backdrop" role="presentation" inert={Boolean(visibleReminderNotice)}>
           <section
             className="dialog-card dialog-card-wide"
             role="dialog"
@@ -1115,8 +1111,7 @@ export default function HomePage() {
                 ×
               </button>
             )}
-            <p className="dialog-kicker">记录当前进展</p>
-            <h2 id="end-dialog-title">留下这段时间的内容</h2>
+            <h2 id="end-dialog-title">计时记录</h2>
 
             <div className="session-summary">
               <span>{session.eventName}</span>
@@ -1145,7 +1140,7 @@ export default function HomePage() {
             )}
 
             <form onSubmit={finishWithFlomo} noValidate>
-              <label htmlFor="summary">记录内容</label>
+              <label htmlFor="summary">本次进展</label>
               <textarea
                 id="summary"
                 value={summary}
@@ -1154,7 +1149,7 @@ export default function HomePage() {
                   setSummaryError("");
                 }}
                 onKeyDown={handleSummaryShortcut}
-                placeholder="记录完成情况、结果或下一步……"
+                placeholder="写下进展或下一步…"
                 maxLength={2000}
                 rows={5}
                 autoFocus
@@ -1170,6 +1165,9 @@ export default function HomePage() {
                 <p className="field-error" id="summary-error" role="alert">
                   {summaryError}
                 </p>
+              )}
+              {(summary.trim() || session.entries.length > 0) && (
+                <p className="reminder-hint">直接点“结束”会清除本次记录，不写入 Flomo。</p>
               )}
               <div className="dialog-actions dialog-actions-three">
                 <button
@@ -1199,7 +1197,7 @@ export default function HomePage() {
                       正在写入
                     </>
                   ) : (
-                    "Flomo并结束"
+                    "写入 Flomo 并结束"
                   )}
                 </button>
               </div>
@@ -1229,9 +1227,9 @@ export default function HomePage() {
             <p className="dialog-kicker">
               第 {visibleReminderNotice.interval} 次专注提醒
             </p>
-            <h2 id="reminder-dialog-title">该远眺啦~</h2>
+            <h2 id="reminder-dialog-title">休息一下眼睛</h2>
             <p className="dialog-copy" id="reminder-dialog-copy">
-              “{visibleReminderNotice.eventName}”仍在计时中。看看远处，放松一下眼睛。
+              看看远处，计时会继续。
             </p>
             <button
               className="button button-primary reminder-confirm"
@@ -1239,14 +1237,13 @@ export default function HomePage() {
               autoFocus
               onClick={() => setReminderNotice(null)}
             >
-              知道了，继续计时
+              知道了
             </button>
           </section>
         </div>
       )}
 
       <div className={`toast ${showToast ? "is-visible" : ""}`} role="status">
-        <span aria-hidden="true">✓</span>
         {toastMessage}
       </div>
     </main>

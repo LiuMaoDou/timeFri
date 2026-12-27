@@ -62,9 +62,26 @@ export function createReminderHandlers(
   return {
     async GET(): Promise<Response> {
       return jsonResponse(
-        { ok: true, wechatNotificationConfigured: Boolean(sendWeChat) },
+        {
+          ok: true,
+          wechatNotificationConfigured: Boolean(sendWeChat),
+          wechatReminderEnabled: sendWeChat ? store.isWeChatReminderEnabled() : null,
+        },
         200,
       );
+    },
+
+    async PATCH(request: Request): Promise<Response> {
+      if (!sendWeChat) {
+        return jsonResponse({ ok: false, code: "NOT_CONFIGURED" }, 503);
+      }
+      const body = await readJson<{ enabled?: unknown }>(request);
+      if (typeof body?.enabled !== "boolean") {
+        return jsonResponse({ ok: false, code: "INVALID_INPUT" }, 400);
+      }
+
+      store.setWeChatReminderEnabled(body.enabled);
+      return jsonResponse({ ok: true, wechatReminderEnabled: body.enabled }, 200);
     },
 
     async POST(request: Request): Promise<Response> {
@@ -95,6 +112,11 @@ export function createReminderHandlers(
       );
       if (session.pausedAt !== null || currentInterval !== interval) {
         return jsonResponse({ ok: false, code: "STALE_REMINDER" }, 409);
+      }
+
+      // A tab can still have the previous setting until its next session poll.
+      if (!store.isWeChatReminderEnabled()) {
+        return jsonResponse({ ok: true, delivered: false, disabled: true }, 200);
       }
 
       const deliveryKey = `${sessionId}:${interval}`;
@@ -130,4 +152,5 @@ const handlers = createReminderHandlers(
 );
 
 export const GET = handlers.GET;
+export const PATCH = handlers.PATCH;
 export const POST = handlers.POST;

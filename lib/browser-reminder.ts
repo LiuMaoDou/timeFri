@@ -1,7 +1,7 @@
 import type { ReminderMarker } from "./reminder.ts";
 
 const PREFERENCE_KEY = "timeFri.browserReminders.v1";
-let disabledInMemory = false;
+let disabledInMemory: boolean | undefined;
 
 export type BrowserReminderState =
   | "unsupported"
@@ -21,12 +21,13 @@ export function browserReminderState(): BrowserReminderState {
   const permission = window.Notification.permission;
   if (permission !== "granted") return permission;
 
+  if (disabledInMemory !== undefined) return disabledInMemory ? "disabled" : "enabled";
   try {
     return window.localStorage.getItem(PREFERENCE_KEY) === "off"
       ? "disabled"
       : "enabled";
   } catch {
-    return disabledInMemory ? "disabled" : "enabled";
+    return "enabled";
   }
 }
 
@@ -41,11 +42,12 @@ export async function setBrowserReminders(
     if (permission !== "granted") return permission;
   }
 
-  disabledInMemory = !enabled;
   try {
     window.localStorage.setItem(PREFERENCE_KEY, enabled ? "on" : "off");
+    disabledInMemory = undefined;
   } catch {
-    // Keep the preference in this tab.
+    // Some browsers allow reads but reject writes in private mode.
+    disabledInMemory = !enabled;
   }
   return enabled ? "enabled" : "disabled";
 }

@@ -42,10 +42,15 @@ async function readJson<T>(request: Request): Promise<T | null> {
 export function createSessionHandlers(
   store: SessionStore,
   now: () => number = Date.now,
+  wechatConfigured = Boolean(process.env.XTUIS_TOKEN?.trim()),
 ) {
   return {
     async GET(): Promise<Response> {
-      return jsonResponse({ ok: true, session: store.get() }, 200);
+      return jsonResponse({
+        ok: true,
+        session: store.get(),
+        wechatReminderEnabled: wechatConfigured ? store.isWeChatReminderEnabled() : null,
+      }, 200);
     },
 
     async POST(request: Request): Promise<Response> {

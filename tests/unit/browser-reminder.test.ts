@@ -86,3 +86,15 @@ test("mobile delivery checks the session again after worker activation", async (
   await showBrowserReminder(marker, () => true);
   assert.equal(showNotification.mock.callCount(), 1);
 });
+
+test("disabling still works when storage is readable but writes are blocked", async (t) => {
+  const { browser, sent } = mockBrowser(t, "granted");
+  const save = browser.localStorage.setItem;
+  browser.localStorage.setItem = () => { throw new Error("Storage full"); };
+  await setBrowserReminders(false);
+  assert.equal(browserReminderState(), "disabled");
+  await showBrowserReminder(marker, () => true);
+  assert.equal(sent.length, 0);
+  browser.localStorage.setItem = save;
+  await setBrowserReminders(true);
+});

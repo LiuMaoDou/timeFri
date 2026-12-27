@@ -180,3 +180,20 @@ test(
     reopened.close();
   }),
 );
+
+test(
+  "WeChat preferences survive session deletion and server restarts",
+  withDatabase((databasePath) => {
+    const store = createSessionStore(databasePath);
+    assert.equal(store.isWeChatReminderEnabled(), true);
+    store.setWeChatReminderEnabled(false);
+    store.create({ id: "a", eventName: "Write", startAt: 0 });
+    store.delete("a");
+    store.close();
+    const reopened = createSessionStore(databasePath);
+    assert.equal(reopened.isWeChatReminderEnabled(), false);
+    reopened.setWeChatReminderEnabled(true);
+    assert.equal(reopened.isWeChatReminderEnabled(), true);
+    reopened.close();
+  }),
+);
