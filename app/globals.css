@@ -31,6 +31,7 @@
   --muted-strong: #555a6d;
   --border: rgba(26, 31, 52, 0.1);
   --accent: #5f63e8;
+  --on-accent: #fff;
   --accent-dark: #4d51cd;
   --accent-soft: #eeefff;
   --danger: #c44747;
@@ -43,7 +44,7 @@
   --field-border: rgba(25, 28, 50, 0.13);
   --placeholder: #a4a7b4;
   --backdrop: rgba(19, 20, 30, 0.28);
-  --grid-line: rgba(95, 99, 180, 0.075);
+  --grid-line: rgba(95, 99, 180, 0.14);
   --ambient-size: clamp(460px, 48vw, 720px);
   --ambient-one-color: rgba(151, 139, 244, 0.32);
   --ambient-two-color: rgba(91, 193, 208, 0.26);
@@ -60,33 +61,34 @@
 }
 
 html[data-theme="dark"] {
-  --background: #111216;
-  --surface: rgba(31, 33, 40, 0.92);
-  --surface-solid: #24262e;
+  --background: #30374b;
+  --surface: rgba(57, 65, 86, 0.96);
+  --surface-solid: #394156;
   --text: #f1f2f6;
-  --muted: #969aa9;
-  --muted-strong: #c0c3cf;
+  --muted: #bbc3d6;
+  --muted-strong: #dce1ed;
   --border: rgba(232, 234, 244, 0.12);
-  --accent: #9295ff;
-  --accent-dark: #b2b4ff;
+  --accent: #b4b6ff;
+  --on-accent: #232844;
+  --accent-dark: #c9cbff;
   --accent-soft: rgba(111, 115, 255, 0.16);
   --danger: #ff8f8f;
   --shadow: 0 30px 90px rgba(0, 0, 0, 0.42);
-  --surface-subtle: rgba(42, 44, 53, 0.7);
-  --surface-muted: rgba(43, 45, 54, 0.82);
-  --surface-field: rgba(22, 23, 29, 0.78);
-  --surface-field-focus: #191a20;
+  --surface-subtle: rgba(68, 77, 102, 0.8);
+  --surface-muted: rgba(76, 85, 111, 0.88);
+  --surface-field: rgba(40, 48, 68, 0.86);
+  --surface-field-focus: #2d354a;
   --surface-border-strong: rgba(255, 255, 255, 0.1);
   --field-border: rgba(232, 234, 244, 0.16);
-  --placeholder: #747887;
+  --placeholder: #a4adc4;
   --backdrop: rgba(3, 4, 7, 0.62);
-  --grid-line: rgba(146, 149, 255, 0.05);
-  --ambient-size: 460px;
-  --ambient-one-color: rgba(134, 137, 246, 0.2);
-  --ambient-two-color: rgba(102, 197, 210, 0.16);
-  --ambient-top: -250px;
+  --grid-line: rgba(183, 196, 250, 0.15);
+  --ambient-size: clamp(460px, 48vw, 720px);
+  --ambient-one-color: rgba(134, 137, 246, 0.36);
+  --ambient-two-color: rgba(102, 197, 210, 0.28);
+  --ambient-top: -180px;
   --ambient-right: -120px;
-  --ambient-bottom: -310px;
+  --ambient-bottom: -220px;
   --ambient-left: -150px;
   --running-background: rgba(82, 86, 180, 0.2);
   --running-border: rgba(146, 149, 255, 0.34);
@@ -144,7 +146,7 @@ button {
     linear-gradient(var(--grid-line) 1px, transparent 1px),
     linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
   background-size: 64px 64px;
-  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.75), transparent 82%);
+  mask-image: linear-gradient(to bottom, #000, rgba(0, 0, 0, 0.65));
 }
 
 .ambient {
@@ -439,18 +441,40 @@ button {
 }
 
 .idle-copy {
-  max-width: 390px;
-  margin: 12px 0 0;
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   color: var(--muted-strong);
   font-size: 16px;
   line-height: 1.75;
 }
 
+.timer-settings {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--accent-dark);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.timer-settings:hover {
+  background: var(--accent-soft);
+}
+
 .controls {
   display: grid;
-  width: min(410px, 100%);
+  width: min(510px, 100%);
   margin-top: 32px;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
 }
 
@@ -496,7 +520,7 @@ textarea:focus-visible {
 }
 
 .button-primary {
-  color: #ffffff;
+  color: var(--on-accent);
   background: var(--accent);
   box-shadow: 0 13px 30px rgba(95, 99, 232, 0.26);
 }
@@ -534,6 +558,14 @@ textarea:focus-visible {
   height: 20px;
   place-items: center;
   font-size: 10px;
+}
+
+.pause-icon::before {
+  width: 4px;
+  height: 12px;
+  box-sizing: content-box;
+  border-inline: 3px solid currentColor;
+  content: "";
 }
 
 .stop-icon::before {
@@ -919,7 +951,7 @@ textarea:focus-visible {
   height: 23px;
   border-radius: 50%;
   place-items: center;
-  color: #ffffff;
+  color: var(--on-accent);
   background: var(--accent);
   font-size: 12px;
 }
@@ -1019,8 +1051,14 @@ textarea:focus-visible {
   }
 
   .controls {
-    grid-template-columns: 1fr;
-    gap: 10px;
+    gap: 8px;
+  }
+
+  .controls .button {
+    min-width: 0;
+    padding: 0 4px;
+    gap: 4px;
+    white-space: nowrap;
   }
 
   .button {

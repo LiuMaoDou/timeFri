@@ -12,9 +12,20 @@ export type ActiveSession = {
 };
 
 export type StoredSession = ActiveSession & {
+  pausedAt: number | null;
+  pausedMs: number;
   version: number;
   updatedAt: number;
 };
+
+// Shift the timer origin by completed breaks, keeping the original start for logs.
+export function getTimerStartAt(session: StoredSession): number {
+  return session.startAt + session.pausedMs;
+}
+
+export function getElapsedMs(session: StoredSession, now: number): number {
+  return Math.max(0, (session.pausedAt ?? now) - getTimerStartAt(session));
+}
 
 export function parseStoredSession(value: unknown): StoredSession | null {
   if (!value || typeof value !== "object") return null;
@@ -27,6 +38,10 @@ export function parseStoredSession(value: unknown): StoredSession | null {
     typeof candidate.id !== "string" ||
     typeof candidate.eventName !== "string" ||
     typeof candidate.startAt !== "number" ||
+    (candidate.pausedAt != null &&
+      (!Number.isFinite(candidate.pausedAt) || candidate.pausedAt < 0)) ||
+    (candidate.pausedMs !== undefined &&
+      (!Number.isFinite(candidate.pausedMs) || candidate.pausedMs < 0)) ||
     !reminderMinutes ||
     (candidate.version !== undefined &&
       (typeof candidate.version !== "number" ||
@@ -42,6 +57,8 @@ export function parseStoredSession(value: unknown): StoredSession | null {
     id: candidate.id,
     eventName: candidate.eventName,
     startAt: candidate.startAt,
+    pausedAt: candidate.pausedAt ?? null,
+    pausedMs: candidate.pausedMs ?? 0,
     reminderMinutes,
     entries: Array.isArray(candidate.entries)
       ? candidate.entries.filter(

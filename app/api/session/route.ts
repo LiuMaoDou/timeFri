@@ -16,9 +16,11 @@ type CreateSessionBody = {
   reminderMinutes?: unknown;
 };
 
-type AppendEntryBody = {
+type UpdateSessionBody = {
   sessionId?: unknown;
   content?: unknown;
+  action?: unknown;
+  version?: unknown;
 };
 
 type EndSessionBody = {
@@ -93,7 +95,7 @@ export function createSessionHandlers(
     },
 
     async PATCH(request: Request): Promise<Response> {
-      const body = await readJson<AppendEntryBody>(request);
+      const body = await readJson<UpdateSessionBody>(request);
       if (!body) {
         return jsonResponse({ ok: false, code: "INVALID_JSON" }, 400);
       }
@@ -103,11 +105,30 @@ export function createSessionHandlers(
       const content =
         typeof body.content === "string" ? body.content.trim() : "";
 
-      if (!sessionId || !content || content.length > 2000) {
+      const { action, version } = body;
+      if (!sessionId) {
         return jsonResponse({ ok: false, code: "INVALID_INPUT" }, 400);
       }
 
       try {
+        if (action !== undefined) {
+          if (
+            (action !== "pause" && action !== "resume") ||
+            body.content !== undefined ||
+            typeof version !== "number" ||
+            !Number.isInteger(version) ||
+            version < 1
+          ) {
+            return jsonResponse({ ok: false, code: "INVALID_INPUT" }, 400);
+          }
+
+          const session = store.setPaused(sessionId, action === "pause", version, now());
+          return jsonResponse({ ok: true, session }, 200);
+        }
+
+        if (!content || content.length > 2000) {
+          return jsonResponse({ ok: false, code: "INVALID_INPUT" }, 400);
+        }
         const session = store.append(sessionId, content, now());
         return jsonResponse({ ok: true, session }, 200);
       } catch (error) {

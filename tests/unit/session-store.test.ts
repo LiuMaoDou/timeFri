@@ -43,6 +43,8 @@ test(
       eventName: "Write plan",
       startAt: 1000,
       reminderMinutes: 25,
+      pausedAt: null,
+      pausedMs: 0,
       entries: [],
       version: 1,
       updatedAt: 1000,
@@ -148,6 +150,33 @@ test(
 
     const store = createSessionStore(databasePath);
     assert.equal(store.get()?.reminderMinutes, 25);
+    assert.equal(store.get()?.pausedAt, null);
+    assert.equal(store.get()?.pausedMs, 0);
     store.close();
+  }),
+);
+
+test(
+  "pauses survive reopening and only completed breaks accumulate",
+  withDatabase((databasePath) => {
+    const store = createSessionStore(databasePath);
+    store.create({ id: "s", eventName: "Read", startAt: 1000 });
+    const paused = store.setPaused("s", true, 1, 2500);
+    assert.equal(paused.version, 2);
+    assert.equal(paused.pausedAt, 2500);
+    store.append("s", "During break", 3000);
+    store.close();
+
+    const reopened = createSessionStore(databasePath);
+    assert.equal(reopened.get()?.pausedAt, 2500);
+    const resumed = reopened.setPaused("s", false, 3, 4500);
+    assert.equal(resumed.pausedAt, null);
+    assert.equal(resumed.pausedMs, 2000);
+    reopened.setPaused("s", true, 4, 5000);
+    const final = reopened.setPaused("s", false, 5, 8000);
+    assert.equal(final.pausedMs, 5000);
+    assert.equal(final.startAt, 1000);
+    assert.deepEqual(final.entries, ["During break"]);
+    reopened.close();
   }),
 );
