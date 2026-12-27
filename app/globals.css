@@ -128,14 +128,12 @@ button {
 }
 
 .app-shell {
-  --crane-height: clamp(96px, 16dvh, 180px);
   position: relative;
   display: grid;
   min-height: 100dvh;
   grid-template-rows: auto 1fr auto;
   overflow: hidden;
   padding: 28px clamp(22px, 5vw, 64px) 22px;
-  background: var(--background);
   isolation: isolate;
 }
 
@@ -149,31 +147,6 @@ button {
     linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
   background-size: 64px 64px;
   mask-image: linear-gradient(to bottom, #000, rgba(0, 0, 0, 0.65));
-}
-
-/* Only the hanging crane from https://haowallpaper.com/homeViewLook/19376860559266688 */
-.app-shell::after {
-  position: absolute;
-  z-index: -1;
-  top: 0;
-  left: 50%;
-  height: var(--crane-height);
-  aspect-ratio: 380 / 490;
-  transform: translateX(-50%);
-  background: url("/paper-crane.webp") center top / auto 140.41% no-repeat;
-  mix-blend-mode: multiply;
-  opacity: 0.83;
-  pointer-events: none;
-  content: "";
-}
-
-html[data-theme="dark"] .app-shell::after {
-  filter: invert(1);
-  mix-blend-mode: screen;
-}
-
-.app-shell:has(.running-session-hero) {
-  --crane-height: clamp(64px, 9dvh, 104px);
 }
 
 .ambient {
@@ -310,7 +283,6 @@ html[data-theme="dark"] .app-shell::after {
   width: 100%;
   container-type: inline-size;
   min-height: 620px;
-  padding-top: max(0px, calc(var(--crane-height) - 52px));
   margin: 0 auto;
   align-items: center;
   justify-content: center;
@@ -432,8 +404,9 @@ html[data-theme="dark"] .app-shell::after {
   font-weight: 700;
 }
 
-.wechat-notification-inline {
+.reminder-channels {
   display: flex;
+  flex-wrap: wrap;
   margin-top: 10px;
   align-items: center;
   justify-content: center;
@@ -441,6 +414,27 @@ html[data-theme="dark"] .app-shell::after {
   color: var(--muted);
   font-size: 11px;
   font-weight: 600;
+}
+
+.browser-reminder-toggle {
+  flex: none;
+  padding: 6px 10px;
+  border: 1px solid var(--running-border);
+  border-radius: 999px;
+  background: var(--running-background);
+  color: var(--running-text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.browser-reminder-toggle:hover {
+  border-color: var(--accent);
+}
+
+.notification-setting .browser-reminder-hint {
+  color: var(--muted-strong);
+  font-size: 12px;
 }
 
 .session-date-line {
@@ -1026,7 +1020,6 @@ textarea:focus-visible {
 
 @media (max-width: 640px) {
   .app-shell {
-    --crane-height: min(29vw, 15dvh, 130px);
     min-height: 100dvh;
     overflow-x: hidden;
     overflow-y: auto;
@@ -1035,10 +1028,6 @@ textarea:focus-visible {
       max(16px, env(safe-area-inset-right))
       max(16px, env(safe-area-inset-bottom))
       max(16px, env(safe-area-inset-left));
-  }
-
-  .app-shell:has(.running-session-hero) {
-    --crane-height: min(29vw, 100px);
   }
 
   .topbar {

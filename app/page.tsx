@@ -22,6 +22,12 @@ import {
   type StoredSession,
 } from "../lib/session";
 import {
+  browserReminderState,
+  setBrowserReminders,
+  showBrowserReminder,
+  type BrowserReminderState,
+} from "../lib/browser-reminder";
+import {
   DEFAULT_REMINDER_MINUTES,
   getNextReminderDelay,
   getReminderInterval,
@@ -135,6 +141,9 @@ export default function HomePage() {
   const [reminderError, setReminderError] = useState("");
   const [reminderNotice, setReminderNotice] =
     useState<ReminderNotice | null>(null);
+  const [browserReminder, setBrowserReminder] =
+    useState<BrowserReminderState | null>(null);
+  const [requestingPermission, setRequestingPermission] = useState(false);
   const [reminderRevision, setReminderRevision] = useState(0);
   const [weChatNotificationConfigured, setWeChatNotificationConfigured] =
     useState<boolean | null>(null);
@@ -146,6 +155,22 @@ export default function HomePage() {
   const sessionRef = useRef<StoredSession | null>(null);
   const mutationInFlightRef = useRef(false);
   const reminderMarkerRef = useRef<ReminderMarker | null>(null);
+
+  useEffect(() => {
+    function refreshPermission() {
+      setBrowserReminder(browserReminderState());
+    }
+    const frame = window.requestAnimationFrame(refreshPermission);
+    window.addEventListener("focus", refreshPermission);
+    window.addEventListener("storage", refreshPermission);
+    document.addEventListener("visibilitychange", refreshPermission);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("focus", refreshPermission);
+      window.removeEventListener("storage", refreshPermission);
+      document.removeEventListener("visibilitychange", refreshPermission);
+    };
+  }, []);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -310,7 +335,19 @@ export default function HomePage() {
           completedInterval,
           now,
         );
-    const timer = window.setTimeout(() => {
+    let cancelled = false;
+    function stillCurrent() {
+      const current = sessionRef.current;
+      return (
+        current !== null &&
+        current.id === activeSessionId &&
+        current.pausedAt === null &&
+        getTimerStartAt(current) === activeSessionStartAt
+      );
+    }
+
+    const fireReminder = () => {
+      if (cancelled || !stillCurrent()) return;
       const firedAt = Date.now();
       const firedInterval = getReminderInterval(
         activeSessionStartAt,
@@ -359,26 +396,46 @@ export default function HomePage() {
           minutes,
           interval: firedInterval,
         });
-        void sendWeChatReminder(activeSessionId, firedInterval).then(
-          (delivered) => {
-            if (delivered) return;
-            setToastMessage("微信提醒发送失败，已显示应用内提醒");
-            setShowToast(true);
-            window.setTimeout(() => setShowToast(false), 2600);
-          },
-        );
+        void showBrowserReminder(nextMarker, stillCurrent).catch(() => {
+          setBrowserReminder(browserReminderState());
+          displayToast("浏览器通知发送失败，已显示页面提醒");
+        });
+        if (weChatNotificationConfigured !== false) {
+          void sendWeChatReminder(activeSessionId, firedInterval).then(
+            (delivered) => {
+              if (!delivered && weChatNotificationConfigured) {
+                displayToast("微信提醒发送失败，已显示页面提醒");
+              }
+            },
+          );
+        }
       }
 
       setReminderRevision((revision) => revision + 1);
+    };
+
+    const timer = window.setTimeout(() => {
+      // Serialize the shared marker check and write across tabs.
+      if (navigator.locks) {
+        void navigator.locks
+          .request("timeFri.reminder", fireReminder)
+          .catch(fireReminder);
+      } else {
+        fireReminder();
+      }
     }, delay);
 
-    return () => window.clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [
     activeSessionId,
     activeSessionName,
     activeSessionReminderMinutes,
     activeSessionStartAt,
     reminderRevision,
+    weChatNotificationConfigured,
   ]);
 
   useEffect(() => {
@@ -743,7 +800,44 @@ export default function HomePage() {
     setThemePreference(preference);
   }
 
+  async function toggleBrowserReminder() {
+    setRequestingPermission(true);
+    try {
+      const next = await setBrowserReminders(browserReminder !== "enabled");
+      setBrowserReminder(next);
+      if (next === "default") displayToast("未授权浏览器通知，仍会显示页面提醒");
+    } catch {
+      setBrowserReminder(browserReminderState());
+      displayToast("无法开启通知，请检查浏览器的网站权限");
+    } finally {
+      setRequestingPermission(false);
+    }
+  }
+
   const isRunning = Boolean(session) && !isPaused;
+  const browserReminderControl = browserReminder === "unsupported" ? (
+    <span className="browser-reminder-hint">
+      当前环境不支持通知，请使用支持通知的浏览器并通过 HTTPS 访问
+    </span>
+  ) : browserReminder === "denied" ? (
+    <span className="browser-reminder-hint">
+      通知已被阻止，请在浏览器的网站设置中允许通知
+    </span>
+  ) : (
+    <button
+      type="button"
+      className="browser-reminder-toggle"
+      disabled={browserReminder === null || requestingPermission}
+      aria-pressed={browserReminder === "enabled"}
+      onClick={toggleBrowserReminder}
+    >
+      {requestingPermission
+        ? "等待授权…"
+        : browserReminder === "enabled"
+          ? "浏览器提醒已开启 · 关闭"
+          : "开启浏览器提醒"}
+    </button>
+  );
 
   return (
     <main className="app-shell">
@@ -791,14 +885,13 @@ export default function HomePage() {
               <span aria-hidden="true">◷</span>
               {isPaused ? "提醒已暂停" : `每 ${session.reminderMinutes} 分钟提醒一次`}
             </p>
-            <div className="wechat-notification-inline" aria-live="polite">
-              {isPaused
-                ? "继续后按剩余时间提醒"
-                : weChatNotificationConfigured === null
-                  ? "正在检查微信提醒"
-                  : weChatNotificationConfigured
-                    ? "虾推啥微信提醒已开启"
-                    : "微信提醒未配置，当前仅显示应用内弹窗"}
+            <div className="reminder-channels" aria-live="polite">
+              {browserReminderControl}
+              {isPaused ? (
+                <span>继续后按剩余时间提醒</span>
+              ) : weChatNotificationConfigured && (
+                <span>微信提醒已开启</span>
+              )}
             </div>
           </div>
         ) : (
@@ -945,6 +1038,13 @@ export default function HomePage() {
                   </p>
                 )}
               </div>
+              <section className="notification-setting" aria-label="浏览器提醒">
+                <div className="notification-setting-copy">
+                  <p className="notification-setting-title">浏览器提醒</p>
+                  <p>保持页面打开，切换标签页后也能收到提醒。</p>
+                </div>
+                {browserReminderControl}
+              </section>
               <section
                 className="notification-setting"
                 aria-labelledby="notification-setting-title"
@@ -962,7 +1062,7 @@ export default function HomePage() {
                     {weChatNotificationConfigured === null &&
                       "正在检查虾推啥配置。"}
                     {weChatNotificationConfigured === false &&
-                      "未配置 XTUIS_TOKEN，仍会显示应用内弹窗。"}
+                      "微信未配置，不影响页面和浏览器提醒。"}
                   </p>
                 </div>
                 <span
